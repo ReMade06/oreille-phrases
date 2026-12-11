@@ -45,7 +45,7 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;padding-bottom:16px}
 </head>
 <body>
 <header>
- <button id="bTheme">Thème : <b id="nomTheme">…</b></button>
+ <button id="bTheme">Bloc : <b id="nomTheme">…</b></button>
  <button id="bMes">Mes phrases (<b id="nb">0</b>)</button>
 </header>
 <main>
@@ -57,7 +57,7 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;padding-bottom:16px}
 </main>
 
 <div class="panneau" id="pTheme">
- <h2>Choisis un thème</h2>
+ <h2>Choisis un bloc</h2><p>Un bloc est fini quand chaque consigne a été dite 3 fois.</p>
  <div class="liste" id="listeThemes"></div>
  <div class="boutons"><button id="fermeTheme">Retour</button></div>
 </div>
@@ -88,15 +88,24 @@ const ouvrirBase = () => new Promise((ok, ko) => {
 const tx = (mode, f) => new Promise((ok, ko) => { const t = base.transaction('phrases', mode); const s = t.objectStore('phrases'); const r = f(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => ko(t.error) });
 const toutes = () => tx('readonly', s => s.getAll());
 const ajouter = p => tx('readwrite', s => s.put(p));
-const viderBase = () => tx('readwrite', s => s.clear());
 
 /* ---------- consignes ---------- */
 const plat = () => data.mondes.flatMap(m => m.consignes.map((c, i) => ({ ...c, monde: m.id, nomMonde: m.nom, cle: m.id + '/' + c.geste + '/' + i })));
 let compte = {};
 async function recompter(){
   const ps = await toutes(); compte = {};
+  const arch = T.lire('archive', {});
+  for (const k in arch) compte[k] = arch[k];
   ps.forEach(p => compte[p.cle] = (compte[p.cle] || 0) + 1);
-  $('nb').textContent = ps.length; return ps;
+  $('nb').textContent = ps.length; majBloc(); return ps;
+}
+const OBJECTIF = 3;   // façons à dire par consigne pour finir un bloc
+const bloc = id => data.mondes.find(m => m.id === id);
+function avancement(id){
+  const m = bloc(id), cles = m.consignes.map((c, i) => m.id + '/' + c.geste + '/' + i);
+  return Math.round(100 * cles.reduce((s, k) => s + Math.min(compte[k] || 0, OBJECTIF), 0) / (OBJECTIF * cles.length));
+}
+function majBloc(){ if (data && theme !== 'tous' && bloc(theme)) $('nomTheme').textContent = bloc(theme).nom + ' · ' + avancement(theme) + ' %'
 }
 let vues = [], seance = 0, variantes = 0;
 function compteurs(){
@@ -113,7 +122,7 @@ function choisir(){
   courante = l[0]; vues.push(courante.cle);
   $('consigne').textContent = courante.texte;
   compteurs();
-  $('nomTheme').textContent = theme === 'tous' ? 'Tous' : data.mondes.find(m => m.id === theme).nom;
+  majBloc();
 }
 
 /* ---------- écrans (3 boutons au plus) ---------- */
@@ -284,7 +293,11 @@ function ecranFin(){
   $('consigne').textContent = 'Série finie : ' + faites() + (faites() > 1 ? ' phrases gardées.' : ' phrase gardée.');
   $('sous').textContent = 'Bravo. Une autre quand tu veux.';
   $('etat').className = 'etat'; $('etat').textContent = '';
-  boutons([['Une autre série de ' + serie.length, () => nouvelleSerie(serie.length), 'gros'], ['Envoyer dans Fichiers (zip)', () => { majMes(); $('pMes').classList.add('ouvert'); exporter() }], ['Terminer', () => { serie = null; choisir(); ecranPret() }]]);
+  if (avancement(theme) >= 100){
+    $('sous').textContent = 'Le bloc ' + bloc(theme).nom + ' est fini.';
+    return boutons([['Envoyer le bloc ' + bloc(theme).nom, () => exporter(theme), 'gros'], ['Passer au bloc suivant', blocSuivant], ['Terminer', () => { serie = null; choisir(); ecranPret() }]]);
+  }
+  boutons([['Une autre série de ' + serie.length, () => nouvelleSerie(serie.length), 'gros'], ['Terminer', () => { serie = null; choisir(); ecranPret() }]]);
 }
 function ecranPause(){
   $('niveau').hidden = true; $('etat').className = 'etat';
@@ -340,11 +353,11 @@ function pauseMainsLibres(){ mainsLibres = false; try { speechSynthesis.cancel()
 
 /* ---------- thèmes ---------- */
 function ouvrirThemes(){
-  const l = [{ id: 'tous', nom: 'Tous les thèmes' }, ...data.mondes];
+  const l = data.mondes;
   $('listeThemes').replaceChildren(...l.map(m => {
     const b = document.createElement('button'); if (m.id === theme) b.className = 'choisi';
-    const n = m.id === 'tous' ? plat().length : m.consignes.length;
-    b.append(m.nom); const s = document.createElement('span'); s.textContent = n + ' phrases'; b.append(s);
+    const a = avancement(m.id), ex = T.lire('exportes', {})[m.id];
+    b.append(m.nom); const s = document.createElement('span'); s.textContent = a >= 100 ? (ex ? 'fini, envoyé ✓' : 'fini ✓') : a + ' %'; b.append(s);
     b.onclick = () => { theme = m.id; T.ecrire('theme', theme); $('pTheme').classList.remove('ouvert'); serie = null; choisir(); ecranPret() };
     return b;
   }));
@@ -379,9 +392,16 @@ async function zip(fichiers){
 const pad = n => String(n).padStart(2, '0');
 const horo = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '_' + pad(d.getHours()) + 'h' + pad(d.getMinutes()) + '-' + pad(d.getSeconds());
 
-async function exporter(){
-  const ps = await toutes(); if (!ps.length) return;
-  $('resume').textContent = 'Préparation du fichier…';
+function blocSuivant(){
+  const m = data.mondes.find(m => avancement(m.id) < 100);
+  serie = null; if (m){ theme = m.id; T.ecrire('theme', theme) }
+  choisir(); ecranPret();
+  if (!m) $('etat').textContent = 'Tous les blocs sont finis. Merci !';
+}
+async function exporter(id){
+  const m = bloc(id), ps = (await toutes()).filter(p => p.monde === id);
+  ouvrirMes(); if (!ps.length) return;
+  $('resume').textContent = 'Préparation du fichier du bloc ' + m.nom + '…';
   const fichiers = [], index = [];
   ps.sort((a, b) => a.date < b.date ? -1 : 1).forEach((p, i) => {
     const base = 'phrases/' + p.monde + '_' + p.geste + '_' + horo(new Date(p.date)) + '_' + (i + 1);
@@ -389,46 +409,52 @@ async function exporter(){
     fichiers.push({ nom: base + '.' + ext(p.format), data: a }, { nom: base + '.json', data: JSON.stringify(meta, null, 2) });
     index.push(meta);
   });
-  fichiers.push({ nom: 'index.json', data: JSON.stringify({ outil: 'Oreille, mes phrases', version: 1, exporte_le: new Date().toISOString(), nombre: ps.length, phrases: index }, null, 2) });
-  const nom = 'oreille-phrases_' + horo(new Date()) + '.zip';
+  fichiers.push({ nom: 'index.json', data: JSON.stringify({ outil: 'Oreille, mes phrases', version: 2, bloc: id, nom_bloc: m.nom, avancement_pct: avancement(id), exporte_le: new Date().toISOString(), nombre: ps.length, phrases: index }, null, 2) });
+  const nom = 'oreille_' + id + '_' + horo(new Date()) + '.zip';
   const z = await zip(fichiers), fichier = new File([z], nom, { type: 'application/zip' });
-  T.ecrire('dernierExport', { date: new Date().toISOString(), nombre: ps.length });
+  let ok = false;
   if (navigator.canShare && navigator.canShare({ files: [fichier] })){
-    try { await navigator.share({ files: [fichier], title: nom }); $('resume').textContent = 'Fichier envoyé. Choisis « Enregistrer dans Fichiers » si ce n\'est pas fait.'; return majMes(true) }
-    catch (e) { if (e.name === 'AbortError'){ $('resume').textContent = 'Envoi annulé.'; return } }
+    try { await navigator.share({ files: [fichier], title: nom }); ok = true }
+    catch (e) { if (e.name === 'AbortError'){ $('resume').textContent = 'Envoi annulé. Rien n\'est effacé.'; return majMes(true) } }
   }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(z); a.download = nom; document.body.append(a); a.click(); a.remove();
-  $('resume').textContent = 'Fichier téléchargé : ' + nom; majMes(true);
+  if (!ok){ const a = document.createElement('a'); a.href = URL.createObjectURL(z); a.download = nom; document.body.append(a); a.click(); a.remove() }
+  const ex = T.lire('exportes', {}); ex[id] = { date: new Date().toISOString(), nombre: ps.length, fichier: nom }; T.ecrire('exportes', ex);
+  aEffacer = { id, ids: ps.map(p => p.id), cles: ps.map(p => p.cle) };
+  $('resume').textContent = 'Exporté : ' + nom + ' (' + ps.length + ' phrases). Regarde dans Fichiers qu\'il est bien là, puis efface le bloc du téléphone.';
+  $('boutonsMes').replaceChildren(...[['Oui, il est dans Fichiers : effacer', effacerBloc, 'gros'], ['Pas encore', () => { aEffacer = null; majMes() }]].map(([t, f, c]) => { const x = document.createElement('button'); x.textContent = t; if (c) x.className = c; x.onclick = f; return x }));
+}
+let aEffacer = null;
+async function effacerBloc(){
+  if (!aEffacer) return;
+  const arch = T.lire('archive', {});
+  aEffacer.cles.forEach(k => arch[k] = (arch[k] || 0) + 1);
+  T.ecrire('archive', arch);
+  await tx('readwrite', s => { aEffacer.ids.forEach(id => s.delete(id)) });
+  const nom = bloc(aEffacer.id).nom; aEffacer = null;
+  await majMes(); $('resume').textContent = 'Bloc ' + nom + ' effacé du téléphone. Il reste dans Fichiers.';
 }
 
-/* ---------- panneau Mes phrases ---------- */
-let confirmeVider = false;
+/* ---------- panneau Mes phrases : un bouton par bloc à envoyer ---------- */
+function ouvrirMes(){ $('pMes').classList.add('ouvert') }
 async function majMes(garderTexte){
   const ps = await recompter(), parMonde = {};
   ps.forEach(p => parMonde[p.monde] = (parMonde[p.monde] || 0) + 1);
-  const de = T.lire('dernierExport', null);
   if (!garderTexte) $('resume').textContent = ps.length
-    ? ps.length + ' phrases gardées sur ce téléphone (' + data.mondes.filter(m => parMonde[m.id]).map(m => m.nom + ' ' + parMonde[m.id]).join(', ') + ').' + (de ? ' Dernier envoi : ' + new Date(de.date).toLocaleString('fr-FR') + '.' : ' Pas encore envoyées.')
-    : 'Aucune phrase gardée pour l\'instant.';
-  const b = [];
-  if (ps.length) b.push(['Envoyer dans Fichiers (zip)', exporter, 'gros']);
-  if (ps.length && de) b.push([confirmeVider ? 'Oui, effacer du téléphone' : 'Effacer du téléphone', vider, confirmeVider ? 'stop' : '']);
-  b.push(['Retour', () => { confirmeVider = false; $('pMes').classList.remove('ouvert') }]);
+    ? ps.length + ' phrases sur ce téléphone. Envoie un bloc dans Fichiers (il est mieux de le finir avant).'
+    : 'Aucune phrase sur le téléphone. ' + Object.keys(T.lire('exportes', {})).length + ' bloc(s) déjà envoyé(s).';
+  const b = data.mondes.filter(m => parMonde[m.id]).map(m => ['Envoyer ' + m.nom + ' (' + parMonde[m.id] + ', ' + avancement(m.id) + ' %)', () => exporter(m.id), avancement(m.id) >= 100 ? 'gros' : '']);
+  b.push(['Retour', () => $('pMes').classList.remove('ouvert')]);
   $('boutonsMes').replaceChildren(...b.map(([t, f, c]) => { const x = document.createElement('button'); x.textContent = t; if (c) x.className = c; x.onclick = f; return x }));
-}
-async function vider(){
-  if (!confirmeVider){ confirmeVider = true; $('resume').textContent = 'Sûr ? Les phrases déjà envoyées dans Fichiers restent dans Fichiers. Celles du téléphone seront effacées.'; return majMes(true) }
-  confirmeVider = false; await viderBase(); T.ecrire('passees', []); majMes();
 }
 
 /* ---------- démarrage ---------- */
 $('bTheme').onclick = ouvrirThemes;
 $('fermeTheme').onclick = () => $('pTheme').classList.remove('ouvert');
-$('bMes').onclick = () => { confirmeVider = false; majMes(); $('pMes').classList.add('ouvert') };
+$('bMes').onclick = () => { majMes(); ouvrirMes() };
 (async () => {
   try { const r = await fetch('consignes.json', { cache: 'no-store' }); if (r.ok) data = await r.json() } catch {}
   if (!data){ $('consigne').textContent = 'Consignes introuvables.'; return }
-  theme = T.lire('theme', 'tous'); if (theme !== 'tous' && !data.mondes.some(m => m.id === theme)) theme = 'tous';
+  theme = T.lire('theme', data.mondes[0].id); if (!bloc(theme)) theme = data.mondes[0].id;
   try { await ouvrirBase(); await recompter() } catch { $('etat').textContent = 'Stockage indisponible (navigation privée ?).' }
   choisir(); ecranPret();
   if (!format()) $('etat').textContent = 'Attention : ce navigateur ne sait pas enregistrer le son.';
