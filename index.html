@@ -93,15 +93,21 @@ async function recompter(){
   ps.forEach(p => compte[p.cle] = (compte[p.cle] || 0) + 1);
   $('nb').textContent = ps.length; return ps;
 }
+let vues = [], seance = 0, variantes = 0;
+function compteurs(){
+  $('sous').textContent = courante.nomMonde + ' · dis-le à ta façon' + (variantes ? ' · ' + variantes + (variantes > 1 ? ' façons dites' : ' façon dite') + ' ici' : '') + ' · séance : ' + seance;
+}
 function choisir(){
+  variantes = 0;
   const passees = T.lire('passees', []);
   let l = plat().filter(c => theme === 'tous' || c.monde === theme);
   if (courante && l.length > 1) l = l.filter(c => c.cle !== courante.cle);
-  const score = c => (compte[c.cle] || 0) * 10 + (passees.includes(c.cle) ? 5 : 0) + Math.random();
+  const recentes = vues.slice(-Math.min(8, Math.floor(l.length / 2)));
+  const score = c => (compte[c.cle] || 0) * 10 + (passees.includes(c.cle) ? 5 : 0) + (recentes.includes(c.cle) ? 1000 : 0) + Math.random();
   l.sort((a, b) => score(a) - score(b));
-  courante = l[0];
+  courante = l[0]; vues.push(courante.cle);
   $('consigne').textContent = courante.texte;
-  $('sous').textContent = courante.nomMonde + ' · dis-le à ta façon, pas mot pour mot';
+  compteurs();
   $('nomTheme').textContent = theme === 'tous' ? 'Tous' : data.mondes.find(m => m.id === theme).nom;
 }
 
@@ -137,7 +143,7 @@ const buf = new Float32Array(1024);
 function niveau(){ if (!analyseur) return 0; analyseur.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; return Math.sqrt(s / buf.length) }
 
 /* enregistre ; en mode auto, s'arrête seul après ~1,5 s de silence qui suit la parole */
-function enregistrer(auto){
+function enregistrer(auto, attente = 10000){
   return new Promise(fin => {
     morceaux = [];
     const f = format();
@@ -162,7 +168,7 @@ function enregistrer(auto){
         if (ecoule < 400) fond = Math.min(Math.max(fond, r), 0.03);                       // bruit de fond de l'atelier
         else if (!parle && r > Math.max(fond * 2.5, 0.015)) parle = true;
         else if (parle) calme = r < Math.max(fond * 1.8, 0.01) ? calme + dt : 0;
-        if ((parle && calme > 1500) || (!parle && ecoule > 10000) || ecoule > 25000) return arreter();
+        if ((parle && calme > 1500) || (!parle && ecoule > attente) || ecoule > 25000) return arreter();
       } else if (r > 0.02) parle = true;
       requestAnimationFrame(tour);
     };
@@ -189,8 +195,10 @@ async function sauver(texte){
   const p = { id: d.getTime() + '-' + Math.random().toString(36).slice(2, 6), cle: courante.cle, monde: courante.monde, geste: courante.geste, consigne: courante.texte,
     date: d.toISOString(), date_locale: d.toLocaleString('fr-FR'), duree_s: +dernier.duree.toFixed(2), format: dernier.type,
     mode: mainsLibres ? 'mains libres' : 'boutons', texte_reconnu: texte || '', appareil: navigator.userAgent, audio: dernier.blob };
-  await ajouter(p); await recompter();
+  await ajouter(p); await recompter(); dernierId = p.id; seance++; variantes++; compteurs();
 }
+let dernierId = null;
+const retirer = id => tx('readwrite', s => s.delete(id));
 async function garder(){
   if (audio) audio.pause();
   try { await sauver() } catch (e) { $('etat').textContent = 'Pas pu garder la phrase (mémoire pleine ?). Exporte puis vide.'; return }
@@ -229,8 +237,9 @@ function couperMots(){ try { reco && reco.stop() } catch {} reco = null; return 
 const ordre = t => {
   const m = (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]/g, '').trim();
   if (!m || m.split(' ').length > 3) return '';
-  if (/^(refai|recommenc|encore|refaire|on refait)/.test(m)) return 'refaire';
-  if (/^(pass|suivant|saute)/.test(m)) return 'passer';
+  if (/^(refai|recommenc|on refait|efface)/.test(m)) return 'refaire';
+  if (/^(encore|une autre|autre)/.test(m)) return 'encore';
+  if (/^(pass|suivant|saute|la suivante)/.test(m)) return 'passer';
   if (/^(pause|stop|arret|termine|fini)/.test(m)) return 'pause';
   return '';
 };
@@ -239,31 +248,36 @@ async function lancerMainsLibres(){
   mainsLibres = true;
   try { navigator.wakeLock && (await navigator.wakeLock.request('screen')) } catch {}
   boutons([['Pause', pauseMainsLibres, 'gros stop']]);
-  await dire('Mains libres. Après chaque phrase, je garde tout seul. Dis refaire, passe, ou pause.');
-  let vides = 0;
+  await dire('Mains libres. Dis la phrase à ta façon. Après le petit bip, tu peux en dire une autre façon, ou te taire pour passer à la suivante. Mots utiles : refaire, suivante, pause.');
+  let vides = 0, lire = true;
   while (mainsLibres){
-    $('etat').className = 'etat'; $('niveau').hidden = true; $('etat').textContent = 'Je lis la consigne…';
-    await dire(courante.texte); if (!mainsLibres) break;
-    await bip(880);
+    $('niveau').hidden = true; $('etat').className = 'etat';
+    if (lire){ $('etat').textContent = 'Je lis la consigne…'; await dire(courante.texte); if (!mainsLibres) break; await bip(880) }
+    else await bip(1100, 70);                                   // bip aigu court : une autre façon ?
     ecouterMots();
-    dernier = await enregistrer(true);
+    dernier = await enregistrer(true, lire ? 10000 : 4000);
     const texte = await couperMots();
     if (!mainsLibres) break;
     const o = ordre(texte);
     if (o === 'pause'){ await dire('Pause.'); break }
-    if (o === 'refaire'){ await dire('On refait.'); continue }
+    if (o === 'refaire'){
+      if (dernierId && variantes){ try { await retirer(dernierId); variantes--; seance--; await recompter(); compteurs() } catch {} dernierId = null }
+      await dire('On refait.'); lire = false; continue;
+    }
+    if (o === 'encore'){ lire = false; continue }
     if (o === 'passer' || !dernier.parle){
-      if (!dernier.parle && ++vides >= 2){ await dire('Je n\'entends rien. Je me mets en pause.'); break }
-      if (o === 'passer') vides = 0;
-      passer(); boutons([['Pause', pauseMainsLibres, 'gros stop']]); continue;
+      if (!dernier.parle && lire && ++vides >= 2){ await dire('Je n\'entends rien. Je me mets en pause.'); break }
+      if (o === 'passer' && !variantes) passer(); else choisir();
+      lire = true; continue;
     }
     vides = 0;
     try { await sauver(texte) } catch { await dire('Mémoire pleine. Pause.'); break }
     await bip(660, 90);
-    choisir();
+    lire = variantes >= 5;                                      // reste sur la consigne (autre façon ?) jusqu'à 5, puis suivante
+    if (lire) choisir();
   }
   mainsLibres = false; arreter(); ecranPret();
-  $('etat').textContent = 'Pause. ' + $('nb').textContent + ' phrases gardées.';
+  $('etat').textContent = 'Pause. ' + seance + ' phrases dans cette séance.';
 }
 function pauseMainsLibres(){ mainsLibres = false; try { speechSynthesis.cancel() } catch {} arreter(); couperMots() }
 
