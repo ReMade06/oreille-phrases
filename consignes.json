@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "note": "Une consigne = une situation. Thomas la dit à sa façon, pas mot pour mot. Ajouter des lignes ici pour enrichir.",
+  "mondes": [
+    {"id": "bateaux", "nom": "Bateaux", "consignes": [
+      {"geste": "colle", "texte": "Tu viens de copier la position d'Azur sur MarineTraffic. Demande à Johnny de poser le bateau à cet endroit."},
+      {"geste": "colle", "texte": "Donne à Johnny la position d'un bateau en lisant des coordonnées : 43 degrés 33 nord, 7 degrés 01 est."},
+      {"geste": "trajet", "texte": "Un bateau part de Cannes, va à Antibes et arrive le 23 au soir. Dis-le à Johnny."},
+      {"geste": "trajet", "texte": "Un client quitte Monaco demain matin pour Calvi, sans se presser. Préviens Johnny."},
+      {"geste": "ajoute", "texte": "Ajoute un nouveau bateau à suivre, avec son nom et son numéro MMSI."},
+      {"geste": "annule", "texte": "Le voyage d'un bateau est annulé. Demande à Johnny d'effacer son trajet."},
+      {"geste": "ou", "texte": "Demande à Johnny où se trouve un bateau en ce moment."},
+      {"geste": "ouvre", "texte": "Demande à Johnny d'ouvrir la carte des bateaux."}
+    ]},
+    {"id": "fusion", "nom": "Fusion", "consignes": [
+      {"geste": "ouvre", "texte": "Demande à Johnny d'ouvrir le modèle Fusion d'une pièce YAMA."},
+      {"geste": "nomenclature", "texte": "Demande ce qu'il y a dans la nomenclature de la flasque du haut."},
+      {"geste": "prix", "texte": "Le prix d'une vis a changé. Dis à Johnny de le mettre à jour."},
+      {"geste": "fournisseur", "texte": "Demande à Johnny de changer le fournisseur d'une pièce."},
+      {"geste": "matiere", "texte": "Demande quel brut il faut commander pour une pièce."},
+      {"geste": "export", "texte": "Demande à Johnny de sortir le plan ou le STEP d'une pièce pour un client."}
+    ]},
+    {"id": "boite", "nom": "Boîte d'entrée", "consignes": [
+      {"geste": "note", "texte": "Une idée te vient en usinant. Dicte-la à Johnny pour qu'il la note."},
+      {"geste": "rappel", "texte": "Demande à Johnny de te rappeler d'appeler un fournisseur demain à 9 h."},
+      {"geste": "tache", "texte": "Ajoute une tâche : préparer le devis d'un client avant vendredi."},
+      {"geste": "lis", "texte": "Demande à Johnny ce qu'il y a de nouveau dans la boîte d'entrée."},
+      {"geste": "range", "texte": "Demande à Johnny de ranger un document dans le dossier d'une affaire."}
+    ]},
+    {"id": "atelier", "nom": "Atelier", "consignes": [
+      {"geste": "etat", "texte": "Demande à Johnny où en est la Hurco."},
+      {"geste": "temps", "texte": "Demande combien de temps il reste sur l'usinage en cours."},
+      {"geste": "piece", "texte": "Dis à Johnny que la pièce en cours est finie et contrôlée."},
+      {"geste": "probleme", "texte": "Un outil vient de casser. Signale-le à Johnny."},
+      {"geste": "suivante", "texte": "Demande à Johnny quelle est la prochaine pièce à lancer."},
+      {"geste": "ouvre", "texte": "Demande à Johnny d'ouvrir la vue de l'atelier."}
+    ]},
+    {"id": "general", "nom": "Johnny en général", "consignes": [
+      {"geste": "journee", "texte": "Demande à Johnny le résumé de ta journée."},
+      {"geste": "file", "texte": "Demande à Johnny où en est la file de travail de cette nuit."},
+      {"geste": "annule", "texte": "Johnny a mal compris. Dis-lui d'annuler ce qu'il vient de faire."},
+      {"geste": "confirme", "texte": "Johnny te demande une confirmation. Réponds-lui oui, à ta façon."},
+      {"geste": "refuse", "texte": "Johnny te demande une confirmation. Réponds-lui non, à ta façon."}
+    ]}
+  ]
+}

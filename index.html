@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Oreille">
+<meta name="theme-color" content="#0f1720">
+<title>Oreille, mes phrases</title>
+<style>
+:root{--bg:#0f1720;--card:#1a2633;--ink:#f3f6f9;--mute:#9fb0c0;--go:#2fbf71;--rec:#e5484d;--btn:#2a3a4a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.4 -apple-system,system-ui,sans-serif;
+ padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);display:flex;flex-direction:column;-webkit-user-select:none;user-select:none}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 0}
+header button{background:none;border:0;color:var(--mute);font:inherit;font-size:17px;padding:10px 4px;min-height:44px}
+header b{color:var(--ink)}
+main{flex:1;display:flex;flex-direction:column;gap:16px;padding-bottom:16px}
+.carte{background:var(--card);border-radius:20px;padding:22px 20px;flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px}
+.carte small{color:var(--mute);font-size:16px}
+.carte p{margin:0;font-size:27px;line-height:1.3;font-weight:600}
+.etat{text-align:center;color:var(--mute);min-height:28px;font-size:18px}
+.etat.rouge{color:var(--rec);font-weight:700;font-size:24px}
+.niveau{height:8px;border-radius:4px;background:#24323f;overflow:hidden}
+.niveau i{display:block;height:100%;width:0;background:var(--rec);transition:width .08s}
+.boutons{display:grid;gap:12px}
+.boutons button{border:0;border-radius:18px;font:inherit;font-weight:700;color:#fff;background:var(--btn);min-height:68px;font-size:22px}
+.boutons button.gros{min-height:120px;font-size:28px;background:var(--go)}
+.boutons button.stop{background:var(--rec)}
+.boutons button:active{filter:brightness(.85)}
+.panneau{position:fixed;inset:0;background:var(--bg);padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 16px);display:none;flex-direction:column;gap:14px;overflow:auto}
+.panneau.ouvert{display:flex}
+.panneau h2{margin:4px 0;font-size:26px}
+.panneau p{margin:0;color:var(--mute)}
+.liste{display:grid;gap:10px}
+.liste button{text-align:left;border:2px solid transparent;border-radius:16px;background:var(--card);color:var(--ink);font:inherit;font-size:21px;padding:16px 18px;min-height:64px;display:flex;justify-content:space-between;gap:10px}
+.liste button.choisi{border-color:var(--go)}
+.liste button span{color:var(--mute);font-size:17px}
+</style>
+</head>
+<body>
+<header>
+ <button id="bTheme">Thème : <b id="nomTheme">…</b></button>
+ <button id="bMes">Mes phrases (<b id="nb">0</b>)</button>
+</header>
+<main>
+ <div class="carte"><small id="sous">Dis-le à ta façon, pas mot pour mot.</small><p id="consigne">Chargement…</p></div>
+ <div class="niveau" id="niveau" hidden><i id="barre"></i></div>
+ <div class="etat" id="etat"></div>
+ <div class="boutons" id="boutons"></div>
+</main>
+
+<div class="panneau" id="pTheme">
+ <h2>Choisis un thème</h2>
+ <div class="liste" id="listeThemes"></div>
+ <div class="boutons"><button id="fermeTheme">Retour</button></div>
+</div>
+
+<div class="panneau" id="pMes">
+ <h2>Mes phrases</h2>
+ <p id="resume"></p>
+ <div class="boutons" id="boutonsMes"></div>
+</div>
+
+<script>
+const CONSIGNES_INTEGREES = {"version": 1, "note": "Une consigne = une situation. Thomas la dit à sa façon, pas mot pour mot. Ajouter des lignes ici pour enrichir.", "mondes": [{"id": "bateaux", "nom": "Bateaux", "consignes": [{"geste": "colle", "texte": "Tu viens de copier la position d'Azur sur MarineTraffic. Demande à Johnny de poser le bateau à cet endroit."}, {"geste": "colle", "texte": "Donne à Johnny la position d'un bateau en lisant des coordonnées : 43 degrés 33 nord, 7 degrés 01 est."}, {"geste": "trajet", "texte": "Un bateau part de Cannes, va à Antibes et arrive le 23 au soir. Dis-le à Johnny."}, {"geste": "trajet", "texte": "Un client quitte Monaco demain matin pour Calvi, sans se presser. Préviens Johnny."}, {"geste": "ajoute", "texte": "Ajoute un nouveau bateau à suivre, avec son nom et son numéro MMSI."}, {"geste": "annule", "texte": "Le voyage d'un bateau est annulé. Demande à Johnny d'effacer son trajet."}, {"geste": "ou", "texte": "Demande à Johnny où se trouve un bateau en ce moment."}, {"geste": "ouvre", "texte": "Demande à Johnny d'ouvrir la carte des bateaux."}]}, {"id": "fusion", "nom": "Fusion", "consignes": [{"geste": "ouvre", "texte": "Demande à Johnny d'ouvrir le modèle Fusion d'une pièce YAMA."}, {"geste": "nomenclature", "texte": "Demande ce qu'il y a dans la nomenclature de la flasque du haut."}, {"geste": "prix", "texte": "Le prix d'une vis a changé. Dis à Johnny de le mettre à jour."}, {"geste": "fournisseur", "texte": "Demande à Johnny de changer le fournisseur d'une pièce."}, {"geste": "matiere", "texte": "Demande quel brut il faut commander pour une pièce."}, {"geste": "export", "texte": "Demande à Johnny de sortir le plan ou le STEP d'une pièce pour un client."}]}, {"id": "boite", "nom": "Boîte d'entrée", "consignes": [{"geste": "note", "texte": "Une idée te vient en usinant. Dicte-la à Johnny pour qu'il la note."}, {"geste": "rappel", "texte": "Demande à Johnny de te rappeler d'appeler un fournisseur demain à 9 h."}, {"geste": "tache", "texte": "Ajoute une tâche : préparer le devis d'un client avant vendredi."}, {"geste": "lis", "texte": "Demande à Johnny ce qu'il y a de nouveau dans la boîte d'entrée."}, {"geste": "range", "texte": "Demande à Johnny de ranger un document dans le dossier d'une affaire."}]}, {"id": "atelier", "nom": "Atelier", "consignes": [{"geste": "etat", "texte": "Demande à Johnny où en est la Hurco."}, {"geste": "temps", "texte": "Demande combien de temps il reste sur l'usinage en cours."}, {"geste": "piece", "texte": "Dis à Johnny que la pièce en cours est finie et contrôlée."}, {"geste": "probleme", "texte": "Un outil vient de casser. Signale-le à Johnny."}, {"geste": "suivante", "texte": "Demande à Johnny quelle est la prochaine pièce à lancer."}, {"geste": "ouvre", "texte": "Demande à Johnny d'ouvrir la vue de l'atelier."}]}, {"id": "general", "nom": "Johnny en général", "consignes": [{"geste": "journee", "texte": "Demande à Johnny le résumé de ta journée."}, {"geste": "file", "texte": "Demande à Johnny où en est la file de travail de cette nuit."}, {"geste": "annule", "texte": "Johnny a mal compris. Dis-lui d'annuler ce qu'il vient de faire."}, {"geste": "confirme", "texte": "Johnny te demande une confirmation. Réponds-lui oui, à ta façon."}, {"geste": "refuse", "texte": "Johnny te demande une confirmation. Réponds-lui non, à ta façon."}]}]};
+{
+const $ = id => document.getElementById(id);
+let data = CONSIGNES_INTEGREES, theme = 'tous', courante = null, enreg = null, flux = null, morceaux = [], debut = 0, minuteur = null, dernier = null, audio = null, ctxAudio = null;
+const T = {
+  lire(k, d){ try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
+  ecrire(k, v){ try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
+};
+
+/* ---------- stockage des enregistrements (IndexedDB) ---------- */
+let base;
+const ouvrirBase = () => new Promise((ok, ko) => {
+  const r = indexedDB.open('oreille', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('phrases', { keyPath: 'id' });
+  r.onsuccess = () => ok(base = r.result); r.onerror = () => ko(r.error);
+});
+const tx = (mode, f) => new Promise((ok, ko) => { const t = base.transaction('phrases', mode); const s = t.objectStore('phrases'); const r = f(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => ko(t.error) });
+const toutes = () => tx('readonly', s => s.getAll());
+const ajouter = p => tx('readwrite', s => s.put(p));
+const viderBase = () => tx('readwrite', s => s.clear());
+
+/* ---------- consignes ---------- */
+const plat = () => data.mondes.flatMap(m => m.consignes.map((c, i) => ({ ...c, monde: m.id, nomMonde: m.nom, cle: m.id + '/' + c.geste + '/' + i })));
+let compte = {};
+async function recompter(){
+  const ps = await toutes(); compte = {};
+  ps.forEach(p => compte[p.cle] = (compte[p.cle] || 0) + 1);
+  $('nb').textContent = ps.length; return ps;
+}
+function choisir(){
+  const passees = T.lire('passees', []);
+  let l = plat().filter(c => theme === 'tous' || c.monde === theme);
+  if (courante && l.length > 1) l = l.filter(c => c.cle !== courante.cle);
+  const score = c => (compte[c.cle] || 0) * 10 + (passees.includes(c.cle) ? 5 : 0) + Math.random();
+  l.sort((a, b) => score(a) - score(b));
+  courante = l[0];
+  $('consigne').textContent = courante.texte;
+  $('sous').textContent = courante.nomMonde + ' · dis-le à ta façon, pas mot pour mot';
+  $('nomTheme').textContent = theme === 'tous' ? 'Tous' : data.mondes.find(m => m.id === theme).nom;
+}
+
+/* ---------- écrans (3 boutons au plus) ---------- */
+function boutons(liste){
+  $('boutons').replaceChildren(...liste.map(([txt, f, cls]) => { const b = document.createElement('button'); b.textContent = txt; if (cls) b.className = cls; b.onclick = f; return b }));
+}
+const ecranPret = () => { $('etat').className = 'etat'; $('etat').textContent = ''; $('niveau').hidden = true; boutons([['Appuie et parle', demarrer, 'gros'], ['Passer cette phrase', passer]]) };
+const ecranEnregistre = () => { $('niveau').hidden = true; $('etat').className = 'etat'; $('etat').textContent = 'Enregistré (' + dernier.duree.toFixed(1) + ' s). Tu la gardes ?'; boutons([['Réécouter', reecouter], ['Refaire', refaire], ['Garder, phrase suivante', garder, 'gros']]) };
+
+function passer(){ const p = T.lire('passees', []); if (!p.includes(courante.cle)) p.push(courante.cle); T.ecrire('passees', p.slice(-60)); choisir(); ecranPret() }
+
+/* ---------- micro ---------- */
+const formats = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
+const format = () => window.MediaRecorder && formats.find(f => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(f)) || '';
+const ext = t => t.includes('mp4') ? 'm4a' : t.includes('ogg') ? 'ogg' : 'webm';
+
+async function demarrer(){
+  if (!navigator.mediaDevices || !window.MediaRecorder){ $('etat').textContent = 'Ce navigateur ne peut pas enregistrer. Ouvre la page dans Safari.'; return }
+  try {
+    flux = flux && flux.active ? flux : await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) { $('etat').textContent = 'Micro refusé. Réglages > Safari > Micro > Autoriser, puis recharge la page.'; return }
+  morceaux = [];
+  const f = format();
+  enreg = new MediaRecorder(flux, f ? { mimeType: f } : undefined);
+  enreg.ondataavailable = e => e.data.size && morceaux.push(e.data);
+  enreg.onstop = () => {
+    const type = enreg.mimeType || f || 'audio/mp4';
+    dernier = { blob: new Blob(morceaux, { type }), type, duree: (Date.now() - debut) / 1000 };
+    clearInterval(minuteur);
+    ecranEnregistre();
+  };
+  enreg.start(250); debut = Date.now();
+  vumetre();
+  $('etat').className = 'etat rouge'; $('niveau').hidden = false;
+  minuteur = setInterval(() => $('etat').textContent = '● Je t\'écoute… ' + Math.floor((Date.now() - debut) / 1000) + ' s', 200);
+  boutons([['Stop', arreter, 'gros stop']]);
+}
+function arreter(){ if (enreg && enreg.state !== 'inactive') enreg.stop() }
+function vumetre(){
+  try {
+    ctxAudio = ctxAudio || new (window.AudioContext || window.webkitAudioContext)();
+    ctxAudio.resume();
+    const an = ctxAudio.createAnalyser(); an.fftSize = 512;
+    ctxAudio.createMediaStreamSource(flux).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    const tour = () => { if (!enreg || enreg.state === 'inactive') return; an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128)); $('barre').style.width = Math.min(100, m / 1.0) + '%'; requestAnimationFrame(tour) };
+    tour();
+  } catch {}
+}
+function reecouter(){
+  if (audio) audio.pause();
+  audio = new Audio(URL.createObjectURL(dernier.blob));
+  audio.play().catch(() => $('etat').textContent = 'Lecture impossible ici.');
+}
+function refaire(){ if (audio) audio.pause(); dernier = null; demarrer() }
+async function garder(){
+  if (audio) audio.pause();
+  const d = new Date();
+  const p = { id: d.getTime() + '-' + Math.random().toString(36).slice(2, 6), cle: courante.cle, monde: courante.monde, geste: courante.geste, consigne: courante.texte,
+    date: d.toISOString(), date_locale: d.toLocaleString('fr-FR'), duree_s: +dernier.duree.toFixed(2), format: dernier.type,
+    appareil: navigator.userAgent, audio: dernier.blob };
+  try { await ajouter(p) } catch (e) { $('etat').textContent = 'Pas pu garder la phrase (mémoire pleine ?). Exporte puis vide.'; return }
+  await recompter(); choisir(); ecranPret();
+  $('etat').textContent = 'Gardée. Phrase suivante :';
+}
+
+/* ---------- thèmes ---------- */
+function ouvrirThemes(){
+  const l = [{ id: 'tous', nom: 'Tous les thèmes' }, ...data.mondes];
+  $('listeThemes').replaceChildren(...l.map(m => {
+    const b = document.createElement('button'); if (m.id === theme) b.className = 'choisi';
+    const n = m.id === 'tous' ? plat().length : m.consignes.length;
+    b.append(m.nom); const s = document.createElement('span'); s.textContent = n + ' phrases'; b.append(s);
+    b.onclick = () => { theme = m.id; T.ecrire('theme', theme); $('pTheme').classList.remove('ouvert'); choisir(); ecranPret() };
+    return b;
+  }));
+  $('pTheme').classList.add('ouvert');
+}
+
+/* ---------- export zip (sans compression, sans librairie) ---------- */
+const crcT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0 } return t })();
+const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = crcT[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0 };
+async function zip(fichiers){
+  const enc = new TextEncoder(), parts = [], central = []; let pos = 0;
+  const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)), dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate());
+  for (const f of fichiers){
+    const nom = enc.encode(f.nom), u = f.data instanceof Blob ? new Uint8Array(await f.data.arrayBuffer()) : enc.encode(f.data), c = crc32(u);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, dt, true); h.setUint16(12, dd, true); h.setUint32(14, c, true); h.setUint32(18, u.length, true); h.setUint32(22, u.length, true);
+    h.setUint16(26, nom.length, true); h.setUint16(28, 0, true);
+    parts.push(h, nom, u);
+    const z = new DataView(new ArrayBuffer(46));
+    z.setUint32(0, 0x02014b50, true); z.setUint16(4, 20, true); z.setUint16(6, 20, true); z.setUint16(8, 0x0800, true); z.setUint16(10, 0, true);
+    z.setUint16(12, dt, true); z.setUint16(14, dd, true); z.setUint32(16, c, true); z.setUint32(20, u.length, true); z.setUint32(24, u.length, true);
+    z.setUint16(28, nom.length, true); z.setUint32(42, pos, true);
+    central.push(z, nom);
+    pos += 30 + nom.length + u.length;
+  }
+  const taille = central.reduce((s, x) => s + x.byteLength, 0);
+  const fin = new DataView(new ArrayBuffer(22));
+  fin.setUint32(0, 0x06054b50, true); fin.setUint16(8, fichiers.length, true); fin.setUint16(10, fichiers.length, true); fin.setUint32(12, taille, true); fin.setUint32(16, pos, true);
+  return new Blob([...parts, ...central, fin], { type: 'application/zip' });
+}
+const pad = n => String(n).padStart(2, '0');
+const horo = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '_' + pad(d.getHours()) + 'h' + pad(d.getMinutes()) + '-' + pad(d.getSeconds());
+
+async function exporter(){
+  const ps = await toutes(); if (!ps.length) return;
+  $('resume').textContent = 'Préparation du fichier…';
+  const fichiers = [], index = [];
+  ps.sort((a, b) => a.date < b.date ? -1 : 1).forEach((p, i) => {
+    const base = 'phrases/' + p.monde + '_' + p.geste + '_' + horo(new Date(p.date)) + '_' + (i + 1);
+    const { audio: a, ...meta } = p; meta.fichier_audio = base.split('/')[1] + '.' + ext(p.format);
+    fichiers.push({ nom: base + '.' + ext(p.format), data: a }, { nom: base + '.json', data: JSON.stringify(meta, null, 2) });
+    index.push(meta);
+  });
+  fichiers.push({ nom: 'index.json', data: JSON.stringify({ outil: 'Oreille, mes phrases', version: 1, exporte_le: new Date().toISOString(), nombre: ps.length, phrases: index }, null, 2) });
+  const nom = 'oreille-phrases_' + horo(new Date()) + '.zip';
+  const z = await zip(fichiers), fichier = new File([z], nom, { type: 'application/zip' });
+  T.ecrire('dernierExport', { date: new Date().toISOString(), nombre: ps.length });
+  if (navigator.canShare && navigator.canShare({ files: [fichier] })){
+    try { await navigator.share({ files: [fichier], title: nom }); $('resume').textContent = 'Fichier envoyé. Choisis « Enregistrer dans Fichiers » si ce n\'est pas fait.'; return majMes(true) }
+    catch (e) { if (e.name === 'AbortError'){ $('resume').textContent = 'Envoi annulé.'; return } }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(z); a.download = nom; document.body.append(a); a.click(); a.remove();
+  $('resume').textContent = 'Fichier téléchargé : ' + nom; majMes(true);
+}
+
+/* ---------- panneau Mes phrases ---------- */
+let confirmeVider = false;
+async function majMes(garderTexte){
+  const ps = await recompter(), parMonde = {};
+  ps.forEach(p => parMonde[p.monde] = (parMonde[p.monde] || 0) + 1);
+  const de = T.lire('dernierExport', null);
+  if (!garderTexte) $('resume').textContent = ps.length
+    ? ps.length + ' phrases gardées sur ce téléphone (' + data.mondes.filter(m => parMonde[m.id]).map(m => m.nom + ' ' + parMonde[m.id]).join(', ') + ').' + (de ? ' Dernier envoi : ' + new Date(de.date).toLocaleString('fr-FR') + '.' : ' Pas encore envoyées.')
+    : 'Aucune phrase gardée pour l\'instant.';
+  const b = [];
+  if (ps.length) b.push(['Envoyer dans Fichiers (zip)', exporter, 'gros']);
+  if (ps.length && de) b.push([confirmeVider ? 'Oui, effacer du téléphone' : 'Effacer du téléphone', vider, confirmeVider ? 'stop' : '']);
+  b.push(['Retour', () => { confirmeVider = false; $('pMes').classList.remove('ouvert') }]);
+  $('boutonsMes').replaceChildren(...b.map(([t, f, c]) => { const x = document.createElement('button'); x.textContent = t; if (c) x.className = c; x.onclick = f; return x }));
+}
+async function vider(){
+  if (!confirmeVider){ confirmeVider = true; $('resume').textContent = 'Sûr ? Les phrases déjà envoyées dans Fichiers restent dans Fichiers. Celles du téléphone seront effacées.'; return majMes(true) }
+  confirmeVider = false; await viderBase(); T.ecrire('passees', []); majMes();
+}
+
+/* ---------- démarrage ---------- */
+$('bTheme').onclick = ouvrirThemes;
+$('fermeTheme').onclick = () => $('pTheme').classList.remove('ouvert');
+$('bMes').onclick = () => { confirmeVider = false; majMes(); $('pMes').classList.add('ouvert') };
+(async () => {
+  try { const r = await fetch('consignes.json', { cache: 'no-store' }); if (r.ok) data = await r.json() } catch {}
+  if (!data){ $('consigne').textContent = 'Consignes introuvables.'; return }
+  theme = T.lire('theme', 'tous'); if (theme !== 'tous' && !data.mondes.some(m => m.id === theme)) theme = 'tous';
+  try { await ouvrirBase(); await recompter() } catch { $('etat').textContent = 'Stockage indisponible (navigation privée ?).' }
+  choisir(); ecranPret();
+  if (!format()) $('etat').textContent = 'Attention : ce navigateur ne sait pas enregistrer le son.';
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist() } catch {}
+})();
+}
+</script>
+</body>
+</html>
