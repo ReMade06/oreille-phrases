@@ -109,8 +109,8 @@ function choisir(){
 function boutons(liste){
   $('boutons').replaceChildren(...liste.map(([txt, f, cls]) => { const b = document.createElement('button'); b.textContent = txt; if (cls) b.className = cls; b.onclick = f; return b }));
 }
-const ecranPret = () => { $('etat').className = 'etat'; $('etat').textContent = ''; $('niveau').hidden = true; boutons([['Appuie et parle', demarrer, 'gros'], ['Passer cette phrase', passer]]) };
-const ecranEnregistre = () => { $('niveau').hidden = true; $('etat').className = 'etat'; $('etat').textContent = 'Enregistré (' + dernier.duree.toFixed(1) + ' s). Tu la gardes ?'; boutons([['Réécouter', reecouter], ['Refaire', refaire], ['Garder, phrase suivante', garder, 'gros']]) };
+const ecranPret = () => { $('etat').className = 'etat'; $('etat').textContent = ''; $('niveau').hidden = true; boutons([['Mains libres', lancerMainsLibres, 'gros'], ['Appuie et parle', demarrer], ['Passer cette phrase', passer]]) };
+const ecranEnregistre = () => { $('niveau').hidden = true; if (!dernier) return ecranPret(); $('etat').className = 'etat'; $('etat').textContent = 'Enregistré (' + dernier.duree.toFixed(1) + ' s). Tu la gardes ?'; boutons([['Réécouter', reecouter], ['Refaire', refaire], ['Garder, phrase suivante', garder, 'gros']]) };
 
 function passer(){ const p = T.lire('passees', []); if (!p.includes(courante.cle)) p.push(courante.cle); T.ecrire('passees', p.slice(-60)); choisir(); ecranPret() }
 
@@ -118,39 +118,65 @@ function passer(){ const p = T.lire('passees', []); if (!p.includes(courante.cle
 const formats = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
 const format = () => window.MediaRecorder && formats.find(f => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(f)) || '';
 const ext = t => t.includes('mp4') ? 'm4a' : t.includes('ogg') ? 'ogg' : 'webm';
+const dodo = ms => new Promise(r => setTimeout(r, ms));
+let analyseur = null, finAuto = null;
 
-async function demarrer(){
-  if (!navigator.mediaDevices || !window.MediaRecorder){ $('etat').textContent = 'Ce navigateur ne peut pas enregistrer. Ouvre la page dans Safari.'; return }
+async function ouvrirMicro(){
+  if (!navigator.mediaDevices || !window.MediaRecorder){ $('etat').textContent = 'Ce navigateur ne peut pas enregistrer. Ouvre la page dans Safari.'; return false }
   try {
-    flux = flux && flux.active ? flux : await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  } catch (e) { $('etat').textContent = 'Micro refusé. Réglages > Safari > Micro > Autoriser, puis recharge la page.'; return }
-  morceaux = [];
-  const f = format();
-  enreg = new MediaRecorder(flux, f ? { mimeType: f } : undefined);
-  enreg.ondataavailable = e => e.data.size && morceaux.push(e.data);
-  enreg.onstop = () => {
-    const type = enreg.mimeType || f || 'audio/mp4';
-    dernier = { blob: new Blob(morceaux, { type }), type, duree: (Date.now() - debut) / 1000 };
-    clearInterval(minuteur);
-    ecranEnregistre();
-  };
-  enreg.start(250); debut = Date.now();
-  vumetre();
-  $('etat').className = 'etat rouge'; $('niveau').hidden = false;
-  minuteur = setInterval(() => $('etat').textContent = '● Je t\'écoute… ' + Math.floor((Date.now() - debut) / 1000) + ' s', 200);
-  boutons([['Stop', arreter, 'gros stop']]);
-}
-function arreter(){ if (enreg && enreg.state !== 'inactive') enreg.stop() }
-function vumetre(){
+    if (!(flux && flux.active)){ flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); analyseur = null }
+  } catch (e) { $('etat').textContent = 'Micro refusé. Réglages > Safari > Micro > Autoriser, puis recharge la page.'; return false }
   try {
     ctxAudio = ctxAudio || new (window.AudioContext || window.webkitAudioContext)();
     ctxAudio.resume();
-    const an = ctxAudio.createAnalyser(); an.fftSize = 512;
-    ctxAudio.createMediaStreamSource(flux).connect(an);
-    const buf = new Uint8Array(an.fftSize);
-    const tour = () => { if (!enreg || enreg.state === 'inactive') return; an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128)); $('barre').style.width = Math.min(100, m / 1.0) + '%'; requestAnimationFrame(tour) };
-    tour();
+    if (!analyseur){ analyseur = ctxAudio.createAnalyser(); analyseur.fftSize = 1024; ctxAudio.createMediaStreamSource(flux).connect(analyseur) }
   } catch {}
+  return true;
+}
+const buf = new Float32Array(1024);
+function niveau(){ if (!analyseur) return 0; analyseur.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; return Math.sqrt(s / buf.length) }
+
+/* enregistre ; en mode auto, s'arrête seul après ~1,5 s de silence qui suit la parole */
+function enregistrer(auto){
+  return new Promise(fin => {
+    morceaux = [];
+    const f = format();
+    enreg = new MediaRecorder(flux, f ? { mimeType: f } : undefined);
+    enreg.ondataavailable = e => e.data.size && morceaux.push(e.data);
+    let parle = false, fond = 0.004, calme = 0, n = 0, dernierT = performance.now();
+    enreg.onstop = () => {
+      clearInterval(minuteur); finAuto = null;
+      const type = enreg.mimeType || f || 'audio/mp4';
+      fin({ blob: new Blob(morceaux, { type }), type, duree: (Date.now() - debut) / 1000, parle });
+    };
+    enreg.start(250); debut = Date.now();
+    $('etat').className = 'etat rouge'; $('niveau').hidden = false;
+    minuteur = setInterval(() => $('etat').textContent = '● Je t\'écoute… ' + Math.floor((Date.now() - debut) / 1000) + ' s', 200);
+    const tour = () => {
+      if (!enreg || enreg.state === 'inactive') return;
+      const t = performance.now(), dt = t - dernierT; dernierT = t;
+      const r = niveau(); n++;
+      $('barre').style.width = Math.min(100, r * 400) + '%';
+      if (auto){
+        const ecoule = Date.now() - debut;
+        if (ecoule < 400) fond = Math.min(Math.max(fond, r), 0.03);                       // bruit de fond de l'atelier
+        else if (!parle && r > Math.max(fond * 2.5, 0.015)) parle = true;
+        else if (parle) calme = r < Math.max(fond * 1.8, 0.01) ? calme + dt : 0;
+        if ((parle && calme > 1500) || (!parle && ecoule > 10000) || ecoule > 25000) return arreter();
+      } else if (r > 0.02) parle = true;
+      requestAnimationFrame(tour);
+    };
+    requestAnimationFrame(tour);
+  });
+}
+function arreter(){ if (enreg && enreg.state !== 'inactive') enreg.stop() }
+
+async function demarrer(){
+  if (!await ouvrirMicro()) return;
+  boutons([['Stop', arreter, 'gros stop']]);
+  dernier = await enregistrer(false);
+  dernier.parle = true;
+  ecranEnregistre();
 }
 function reecouter(){
   if (audio) audio.pause();
@@ -158,16 +184,88 @@ function reecouter(){
   audio.play().catch(() => $('etat').textContent = 'Lecture impossible ici.');
 }
 function refaire(){ if (audio) audio.pause(); dernier = null; demarrer() }
-async function garder(){
-  if (audio) audio.pause();
+async function sauver(texte){
   const d = new Date();
   const p = { id: d.getTime() + '-' + Math.random().toString(36).slice(2, 6), cle: courante.cle, monde: courante.monde, geste: courante.geste, consigne: courante.texte,
     date: d.toISOString(), date_locale: d.toLocaleString('fr-FR'), duree_s: +dernier.duree.toFixed(2), format: dernier.type,
-    appareil: navigator.userAgent, audio: dernier.blob };
-  try { await ajouter(p) } catch (e) { $('etat').textContent = 'Pas pu garder la phrase (mémoire pleine ?). Exporte puis vide.'; return }
-  await recompter(); choisir(); ecranPret();
+    mode: mainsLibres ? 'mains libres' : 'boutons', texte_reconnu: texte || '', appareil: navigator.userAgent, audio: dernier.blob };
+  await ajouter(p); await recompter();
+}
+async function garder(){
+  if (audio) audio.pause();
+  try { await sauver() } catch (e) { $('etat').textContent = 'Pas pu garder la phrase (mémoire pleine ?). Exporte puis vide.'; return }
+  choisir(); ecranPret();
   $('etat').textContent = 'Gardée. Phrase suivante :';
 }
+
+/* ---------- mains libres ---------- */
+let mainsLibres = false, reco = null, recoTexte = '', recoOk = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+function dire(texte){
+  return new Promise(ok => {
+    if (!window.speechSynthesis) return ok();
+    const u = new SpeechSynthesisUtterance(texte); u.lang = 'fr-FR'; u.rate = 1.05;
+    const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith('fr')); if (v) u.voice = v;
+    let fait = false; const fin = () => { if (!fait){ fait = true; ok() } };
+    u.onend = fin; u.onerror = fin; setTimeout(fin, 2500 + texte.length * 90);
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  });
+}
+function bip(freq = 880, ms = 120){
+  try { const o = ctxAudio.createOscillator(), g = ctxAudio.createGain(); o.frequency.value = freq; g.gain.value = 0.15; o.connect(g).connect(ctxAudio.destination); o.start(); o.stop(ctxAudio.currentTime + ms / 1000) } catch {}
+  return dodo(ms + 60);
+}
+/* reconnaissance des mots-ordres : seulement si le navigateur l'offre ; jamais bloquante */
+function ecouterMots(){
+  recoTexte = ''; if (!recoOk) return;
+  try {
+    const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    reco = new R(); reco.lang = 'fr-FR'; reco.continuous = true; reco.interimResults = true;
+    reco.onresult = e => { recoTexte = [...e.results].map(r => r[0].transcript).join(' ').trim() };
+    reco.onerror = e => { if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) recoOk = false };
+    reco.start();
+  } catch { recoOk = false }
+}
+function couperMots(){ try { reco && reco.stop() } catch {} reco = null; return dodo(recoOk ? 400 : 0).then(() => recoTexte) }
+const ordre = t => {
+  const m = (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]/g, '').trim();
+  if (!m || m.split(' ').length > 3) return '';
+  if (/^(refai|recommenc|encore|refaire|on refait)/.test(m)) return 'refaire';
+  if (/^(pass|suivant|saute)/.test(m)) return 'passer';
+  if (/^(pause|stop|arret|termine|fini)/.test(m)) return 'pause';
+  return '';
+};
+async function lancerMainsLibres(){
+  if (!await ouvrirMicro()) return;
+  mainsLibres = true;
+  try { navigator.wakeLock && (await navigator.wakeLock.request('screen')) } catch {}
+  boutons([['Pause', pauseMainsLibres, 'gros stop']]);
+  await dire('Mains libres. Après chaque phrase, je garde tout seul. Dis refaire, passe, ou pause.');
+  let vides = 0;
+  while (mainsLibres){
+    $('etat').className = 'etat'; $('niveau').hidden = true; $('etat').textContent = 'Je lis la consigne…';
+    await dire(courante.texte); if (!mainsLibres) break;
+    await bip(880);
+    ecouterMots();
+    dernier = await enregistrer(true);
+    const texte = await couperMots();
+    if (!mainsLibres) break;
+    const o = ordre(texte);
+    if (o === 'pause'){ await dire('Pause.'); break }
+    if (o === 'refaire'){ await dire('On refait.'); continue }
+    if (o === 'passer' || !dernier.parle){
+      if (!dernier.parle && ++vides >= 2){ await dire('Je n\'entends rien. Je me mets en pause.'); break }
+      if (o === 'passer') vides = 0;
+      passer(); boutons([['Pause', pauseMainsLibres, 'gros stop']]); continue;
+    }
+    vides = 0;
+    try { await sauver(texte) } catch { await dire('Mémoire pleine. Pause.'); break }
+    await bip(660, 90);
+    choisir();
+  }
+  mainsLibres = false; arreter(); ecranPret();
+  $('etat').textContent = 'Pause. ' + $('nb').textContent + ' phrases gardées.';
+}
+function pauseMainsLibres(){ mainsLibres = false; try { speechSynthesis.cancel() } catch {} arreter(); couperMots() }
 
 /* ---------- thèmes ---------- */
 function ouvrirThemes(){
