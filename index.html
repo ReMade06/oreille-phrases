@@ -20,6 +20,10 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;padding-bottom:16px}
 .carte{background:var(--card);border-radius:20px;padding:22px 20px;flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px}
 .carte small{color:var(--mute);font-size:16px}
 .carte p{margin:0;font-size:27px;line-height:1.3;font-weight:600}
+.serie{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:15px;color:var(--mute)}
+.serie li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.serie li.ici{color:var(--ink);font-weight:700}
+.serie li.fait{color:var(--go)}
 .etat{text-align:center;color:var(--mute);min-height:28px;font-size:18px}
 .etat.rouge{color:var(--rec);font-weight:700;font-size:24px}
 .niveau{height:8px;border-radius:4px;background:#24323f;overflow:hidden}
@@ -46,6 +50,7 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;padding-bottom:16px}
 </header>
 <main>
  <div class="carte"><small id="sous">Dis-le à ta façon, pas mot pour mot.</small><p id="consigne">Chargement…</p></div>
+ <ol class="serie" id="serie" hidden></ol>
  <div class="niveau" id="niveau" hidden><i id="barre"></i></div>
  <div class="etat" id="etat"></div>
  <div class="boutons" id="boutons"></div>
@@ -115,7 +120,7 @@ function choisir(){
 function boutons(liste){
   $('boutons').replaceChildren(...liste.map(([txt, f, cls]) => { const b = document.createElement('button'); b.textContent = txt; if (cls) b.className = cls; b.onclick = f; return b }));
 }
-const ecranPret = () => { $('etat').className = 'etat'; $('etat').textContent = ''; $('niveau').hidden = true; boutons([['Mains libres', lancerMainsLibres, 'gros'], ['Appuie et parle', demarrer], ['Passer cette phrase', passer]]) };
+const ecranPret = () => { $('etat').className = 'etat'; $('etat').textContent = ''; $('niveau').hidden = true; $('serie').hidden = !serie; boutons([['Série de 5, mains libres', () => nouvelleSerie(5), 'gros'], ['Série de 10, mains libres', () => nouvelleSerie(10)], ['Une phrase à la main', demarrer]]) };
 const ecranEnregistre = () => { $('niveau').hidden = true; if (!dernier) return ecranPret(); $('etat').className = 'etat'; $('etat').textContent = 'Enregistré (' + dernier.duree.toFixed(1) + ' s). Tu la gardes ?'; boutons([['Réécouter', reecouter], ['Refaire', refaire], ['Garder, phrase suivante', garder, 'gros']]) };
 
 function passer(){ const p = T.lire('passees', []); if (!p.includes(courante.cle)) p.push(courante.cle); T.ecrire('passees', p.slice(-60)); choisir(); ecranPret() }
@@ -243,17 +248,61 @@ const ordre = t => {
   if (/^(pause|stop|arret|termine|fini)/.test(m)) return 'pause';
   return '';
 };
+/* ---------- séries ---------- */
+let serie = null, rang = 0;
+function nouvelleSerie(n){
+  let l = plat().filter(c => theme === 'tous' || c.monde === theme);
+  l.sort((a, b) => (compte[a.cle] || 0) - (compte[b.cle] || 0) + (Math.random() - 0.5) * 0.9);
+  serie = l.slice(0, n).map(c => ({ c, n: 0, etat: '' })); rang = 0;
+  allerA(0); lancerMainsLibres();
+}
+function allerA(i){
+  rang = i; courante = serie[i].c; variantes = serie[i].n;
+  $('consigne').textContent = courante.texte; compteurs(); dessinerSerie();
+}
+function dessinerSerie(){
+  if (!serie){ $('serie').hidden = true; return }
+  $('serie').hidden = false;
+  $('serie').replaceChildren(...serie.map((x, i) => {
+    const li = document.createElement('li');
+    li.textContent = (x.n ? '✓ ' + x.n + ' · ' : x.etat === 'passee' ? '– ' : i === rang ? '▶ ' : '○ ') + x.c.texte;
+    li.className = i === rang && !finie() ? 'ici' : x.n ? 'fait' : '';
+    return li;
+  }));
+}
+const finie = () => serie && serie.every(x => x.etat);
+const faites = () => serie ? serie.reduce((s, x) => s + x.n, 0) : 0;
+function suivanteSerie(etat){
+  if (!serie){ choisir(); return true }
+  serie[rang].etat = serie[rang].n ? 'fait' : etat || 'passee';
+  const i = serie.findIndex(x => !x.etat);
+  if (i < 0){ dessinerSerie(); return false }
+  allerA(i); return true;
+}
+function ecranFin(){
+  mainsLibres = false; $('niveau').hidden = true; dessinerSerie();
+  $('consigne').textContent = 'Série finie : ' + faites() + (faites() > 1 ? ' phrases gardées.' : ' phrase gardée.');
+  $('sous').textContent = 'Bravo. Une autre quand tu veux.';
+  $('etat').className = 'etat'; $('etat').textContent = '';
+  boutons([['Une autre série de ' + serie.length, () => nouvelleSerie(serie.length), 'gros'], ['Envoyer dans Fichiers (zip)', () => { majMes(); $('pMes').classList.add('ouvert'); exporter() }], ['Terminer', () => { serie = null; choisir(); ecranPret() }]]);
+}
+function ecranPause(){
+  $('niveau').hidden = true; $('etat').className = 'etat';
+  $('etat').textContent = 'Pause. ' + faites() + ' phrases dans cette série.';
+  boutons([['Reprendre la série', lancerMainsLibres, 'gros'], ['Arrêter la série', () => serie ? ecranFin() : ecranPret()]]);
+}
+
 async function lancerMainsLibres(){
   if (!await ouvrirMicro()) return;
   mainsLibres = true;
   try { navigator.wakeLock && (await navigator.wakeLock.request('screen')) } catch {}
   boutons([['Pause', pauseMainsLibres, 'gros stop']]);
-  await dire('Mains libres. Dis la phrase à ta façon. Après le petit bip, tu peux en dire une autre façon, ou te taire pour passer à la suivante. Mots utiles : refaire, suivante, pause.');
-  let vides = 0, lire = true;
+  if (!T.lire('aideDite', false)){ await dire('Je lis la consigne, tu la dis à ta façon. Après le petit bip aigu, tu peux en dire une autre façon, ou te taire pour passer à la suivante. Mots utiles : refaire, suivante, pause.'); T.ecrire('aideDite', true) }
+  let vides = 0, lire = true, fin = false;
   while (mainsLibres){
     $('niveau').hidden = true; $('etat').className = 'etat';
     if (lire){ $('etat').textContent = 'Je lis la consigne…'; await dire(courante.texte); if (!mainsLibres) break; await bip(880) }
-    else await bip(1100, 70);                                   // bip aigu court : une autre façon ?
+    else await bip(1100, 70);
     ecouterMots();
     dernier = await enregistrer(true, lire ? 10000 : 4000);
     const texte = await couperMots();
@@ -261,23 +310,31 @@ async function lancerMainsLibres(){
     const o = ordre(texte);
     if (o === 'pause'){ await dire('Pause.'); break }
     if (o === 'refaire'){
-      if (dernierId && variantes){ try { await retirer(dernierId); variantes--; seance--; await recompter(); compteurs() } catch {} dernierId = null }
+      if (dernierId && variantes){ try { await retirer(dernierId); variantes--; seance--; if (serie) serie[rang].n--; await recompter(); compteurs(); dessinerSerie() } catch {} dernierId = null }
       await dire('On refait.'); lire = false; continue;
     }
     if (o === 'encore'){ lire = false; continue }
     if (o === 'passer' || !dernier.parle){
       if (!dernier.parle && lire && ++vides >= 2){ await dire('Je n\'entends rien. Je me mets en pause.'); break }
-      if (o === 'passer' && !variantes) passer(); else choisir();
+      if (!variantes && !serie) passer();
+      else if (!suivanteSerie()){ fin = true; break }
       lire = true; continue;
     }
     vides = 0;
     try { await sauver(texte) } catch { await dire('Mémoire pleine. Pause.'); break }
+    if (serie){ serie[rang].n = variantes; dessinerSerie() }
     await bip(660, 90);
-    lire = variantes >= 5;                                      // reste sur la consigne (autre façon ?) jusqu'à 5, puis suivante
-    if (lire) choisir();
+    lire = false;
+    if (variantes >= (serie ? 3 : 5)){                       // assez de façons pour cette fois : suivante
+      lire = true;
+      if (!suivanteSerie()){ fin = true; break }
+    }
   }
-  mainsLibres = false; arreter(); ecranPret();
-  $('etat').textContent = 'Pause. ' + seance + ' phrases dans cette séance.';
+  const etaitEnCours = mainsLibres || fin;
+  mainsLibres = false; arreter();
+  if (fin || finie()){ await dire('Série finie. ' + faites() + ' phrases.'); return ecranFin() }
+  if (serie) return ecranPause();
+  ecranPret(); $('etat').textContent = 'Pause. ' + seance + ' phrases dans cette séance.';
 }
 function pauseMainsLibres(){ mainsLibres = false; try { speechSynthesis.cancel() } catch {} arreter(); couperMots() }
 
@@ -288,7 +345,7 @@ function ouvrirThemes(){
     const b = document.createElement('button'); if (m.id === theme) b.className = 'choisi';
     const n = m.id === 'tous' ? plat().length : m.consignes.length;
     b.append(m.nom); const s = document.createElement('span'); s.textContent = n + ' phrases'; b.append(s);
-    b.onclick = () => { theme = m.id; T.ecrire('theme', theme); $('pTheme').classList.remove('ouvert'); choisir(); ecranPret() };
+    b.onclick = () => { theme = m.id; T.ecrire('theme', theme); $('pTheme').classList.remove('ouvert'); serie = null; choisir(); ecranPret() };
     return b;
   }));
   $('pTheme').classList.add('ouvert');
