@@ -18,6 +18,7 @@ header button{background:none;border:0;color:var(--mute);font:inherit;font-size:
 header b{color:var(--ink)}
 main{flex:1;display:flex;flex-direction:column;gap:16px;padding-bottom:16px}
 .carte{background:var(--card);border-radius:20px;padding:22px 20px;flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px}
+.carte.flash{animation:flash .5s 4}@keyframes flash{50%{background:#f5a524;color:#111}}
 .carte small{color:var(--mute);font-size:16px}
 .carte p{margin:0;font-size:32px;line-height:1.3;font-weight:600}
 .serie{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:15px;color:var(--mute)}
@@ -64,6 +65,15 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;padding-bottom:16px}
  <div class="boutons"><button id="fermeTheme">Retour</button></div>
 </div>
 
+<div class="panneau" id="pGh">
+ <h2>Envoi automatique</h2>
+ <p>À faire une seule fois :</p>
+ <p>1. Ouvre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:#7cc4ff">cette page GitHub</a>.<br>2. Nom : oreille. Expiration : 1 an.<br>3. « Repository access » : « Only select repositories », choisis <b>oreille-donnees</b>.<br>4. « Permissions » : « Contents », choisis « Read and write ».<br>5. « Generate token », copie-le et colle-le ici.</p>
+ <input id="jeton" type="password" placeholder="github_pat_…" autocomplete="off" style="font:inherit;font-size:16px;padding:14px;border-radius:12px;border:2px solid #2a3a4a;background:#1a2633;color:#f3f6f9">
+ <p id="ghEtat"></p>
+ <div class="boutons" id="boutonsGh"></div>
+</div>
+
 <div class="panneau" id="pMes">
  <h2>Mes phrases</h2>
  <p id="resume"></p>
@@ -101,14 +111,14 @@ const audioDe = p => p.audio instanceof Blob ? p.audio : new Blob([p.audio_buf],
 
 /* ---------- consignes ---------- */
 const plat = () => data.mondes.flatMap(m => m.consignes.map((c, i) => ({ ...c, monde: m.id, nomMonde: m.nom, cle: cleDe(m, c, i) })));
-const cleDe = (m, c, i) => 'v' + (data.version || 1) + '/' + m.id + '/' + c.geste + '/' + i;
+const cleDe = (m, c, i) => m.lot ? m.id + '/' + i : 'v' + (data.version || 1) + '/' + m.id + '/' + c.geste + '/' + i;
 let compte = {};
 async function recompter(){
   const ps = await toutes(); compte = {};
   const arch = T.lire('archive', {});
   for (const k in arch) compte[k] = arch[k];
   ps.forEach(p => compte[p.cle] = (compte[p.cle] || 0) + 1);
-  $('nb').textContent = ps.length; majBloc(); return ps;
+  $('nb').textContent = GH() ? (ps.length ? ps.length + ' à envoyer' : 'tout envoyé ✓') : ps.length; majBloc(); return ps;
 }
 const OBJECTIF = 1;   // mode lecture : chaque phrase dite une fois
 const bloc = id => data.mondes.find(m => m.id === id);
@@ -120,7 +130,7 @@ function majBloc(){ if (data && theme !== 'tous' && bloc(theme)) $('nomTheme').t
 }
 let vues = [], seance = 0, variantes = 0;
 function compteurs(){
-  $('sous').textContent = courante.nomMonde + ' · répète cette phrase · séance : ' + seance + (enMemoire.length ? ' · ⚠ gardées en mémoire seulement, envoie-les avant de fermer' : '');
+  $('sous').textContent = courante.nomMonde + (courante.type === 'terme' ? ' · dis ce nom' : ' · répète cette phrase') + ' · séance : ' + seance + (enMemoire.length ? ' · ⚠ gardées en mémoire seulement, envoie-les avant de fermer' : '');
 }
 function choisir(){
   variantes = 0;
@@ -156,7 +166,7 @@ async function ouvrirMicro(){
   if (!navigator.mediaDevices || !window.MediaRecorder){ $('etat').textContent = 'Ce navigateur ne peut pas enregistrer. Ouvre la page dans Safari.'; return false }
   try {
     session('play-and-record');
-    if (!(flux && flux.active)){ flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); analyseur = null }
+    if (!(flux && flux.active)){ setTimeout(detecterEcouteurs, 0); flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); analyseur = null }
   } catch (e) { $('etat').textContent = 'Micro refusé. Réglages > Safari > Micro > Autoriser, puis recharge la page.'; return false }
   try {
     ctxAudio = ctxAudio || new (window.AudioContext || window.webkitAudioContext)();
@@ -220,8 +230,9 @@ async function sauver(texte){
   const d = new Date();
   const p = { id: d.getTime() + '-' + Math.random().toString(36).slice(2, 6), cle: courante.cle, monde: courante.monde, geste: courante.geste, consigne: courante.texte,
     date: d.toISOString(), date_locale: d.toLocaleString('fr-FR'), duree_s: +dernier.duree.toFixed(2), format: dernier.type,
-    mode: mainsLibres ? 'mains libres' : 'boutons', texte_reconnu: texte || '', appareil: navigator.userAgent, audio_buf: await dernier.blob.arrayBuffer() };
+    mode: mainsLibres ? 'mains libres' : 'boutons', type: courante.type || 'phrase', monde_cible: courante.monde_cible || courante.monde, origine: courante.origine || '', lot: bloc(courante.monde) && bloc(courante.monde).lot ? courante.monde : '', texte_reconnu: texte || '', appareil: navigator.userAgent, audio_buf: await dernier.blob.arrayBuffer() };
   await ajouter(p); await recompter(); dernierId = p.id; seance++; variantes++; compteurs();
+  envoyer();
 }
 let dernierId = null;
 const retirer = async id => { enMemoire = enMemoire.filter(p => p.id !== id); try { await tx('readwrite', s => s.delete(id)) } catch {} };
@@ -249,22 +260,41 @@ document.addEventListener('touchend', amorcer, true);
 const session = t => { try { if (navigator.audioSession) navigator.audioSession.type = t } catch {} };
 function fermerMicro(){ if (flux){ flux.getTracks().forEach(t => t.stop()); flux = null; analyseur = null } }
 let parole = null;
-async function dire(texte){
-  if (IOS){ fermerMicro(); session('playback'); await dodo(150) }
-  await direBrut(texte);
+/* écouteurs branchés ? (le nom du micro le dit, une fois le micro autorisé) */
+let ecouteurs = false;
+async function detecterEcouteurs(){
+  try { const l = await navigator.mediaDevices.enumerateDevices();
+    ecouteurs = l.some(d => d.kind === 'audioinput' && /airpods|bluetooth|casque|headset|ecouteur|écouteur|buds|beats|bose|sony|jabra|earpods|kopfh/i.test(d.label)) } catch {}
+  return ecouteurs;
 }
+try { navigator.mediaDevices.addEventListener('devicechange', detecterEcouteurs) } catch {}
+/* lire une phrase : sans écouteurs on coupe le micro (sinon le son part dans l'écouteur d'appel) ;
+   avec écouteurs on le garde ouvert (chaque bascule Bluetooth mange le début de la phrase).
+   Si la voix ne démarre pas, 2e essai, puis gros texte + double bip. */
+async function dire(texte){
+  if (IOS && !ecouteurs){ fermerMicro(); session('playback'); await dodo(150) }
+  let ok = await direBrut(texte);
+  if (!ok){ try { speechSynthesis.cancel() } catch {} await dodo(250); ok = await direBrut(texte) }
+  if (!ok){ alerteVisuelle(); await bip(988, 110); await bip(988, 110); await dodo(Math.min(4000, 1200 + texte.length * 45)) }
+  return ok;
+}
+function alerteVisuelle(){ const c = document.querySelector('.carte'); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash') }
 function direBrut(texte){
   return new Promise(ok => {
-    if (!window.speechSynthesis) return ok();
-    const u = new SpeechSynthesisUtterance(texte); u.lang = 'fr-FR'; u.rate = 1.05;
+    if (!window.speechSynthesis) return ok(false);
+    const u = new SpeechSynthesisUtterance(texte); u.lang = 'fr-FR'; u.rate = 1.05; u.volume = 1;
     const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith('fr')); if (v) u.voice = v;
-    let fait = false; const fin = () => { if (!fait){ fait = true; ok() } };
-    u.onend = fin; u.onerror = fin; setTimeout(fin, 2500 + texte.length * 90);
+    let fait = false, parti = false; const fin = r => { if (!fait){ fait = true; ok(r) } };
+    u.onstart = () => { parti = true };
+    u.onend = () => fin(parti || true); u.onerror = () => fin(false);
+    setTimeout(() => { if (!parti && !speechSynthesis.speaking) fin(false) }, 1500);   // jamais démarrée
+    setTimeout(() => fin(true), 2500 + texte.length * 90);
     parole = u;                                       // garder une référence, sinon Safari perd la fin de lecture
     if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
     speechSynthesis.resume(); speechSynthesis.speak(u);
   });
 }
+document.addEventListener('visibilitychange', () => { try { if (document.hidden) speechSynthesis.cancel() } catch {} });
 function bip(freq = 880, ms = 120){
   try { const o = ctxAudio.createOscillator(), g = ctxAudio.createGain(); o.frequency.value = freq; g.gain.value = 0.15; o.connect(g).connect(ctxAudio.destination); o.start(); o.stop(ctxAudio.currentTime + ms / 1000) } catch {}
   return dodo(ms + 60);
@@ -470,7 +500,7 @@ function blocSuivant(){
   if (!m) $('etat').textContent = 'Tous les blocs sont finis. Merci !';
 }
 async function exporter(id){
-  const m = bloc(id), ps = (await toutes()).filter(p => p.monde === id);
+  const m = id === 'tout' ? { id: 'tout', nom: 'toutes les phrases' } : bloc(id), ps = (await toutes()).filter(p => id === 'tout' || p.monde === id);
   ouvrirMes(); if (!ps.length) return;
   $('resume').textContent = 'Préparation du fichier du bloc ' + m.nom + '…';
   const fichiers = [], index = [];
@@ -480,7 +510,7 @@ async function exporter(id){
     fichiers.push({ nom: base + '.' + ext(p.format), data: a }, { nom: base + '.json', data: JSON.stringify(meta, null, 2) });
     index.push(meta);
   });
-  fichiers.push({ nom: 'index.json', data: JSON.stringify({ outil: 'Oreille, mes phrases', version: 2, bloc: id, nom_bloc: m.nom, avancement_pct: avancement(id), exporte_le: new Date().toISOString(), nombre: ps.length, phrases: index }, null, 2) });
+  fichiers.push({ nom: 'index.json', data: JSON.stringify({ outil: 'Oreille, mes phrases', version: 2, bloc: id, nom_bloc: m.nom, avancement_pct: id === 'tout' ? null : avancement(id), exporte_le: new Date().toISOString(), nombre: ps.length, phrases: index }, null, 2) });
   const nom = 'oreille_' + id + '_' + horo(new Date()) + '.zip';
   const z = await zip(fichiers), fichier = new File([z], nom, { type: 'application/zip' });
   let ok = false;
@@ -490,9 +520,9 @@ async function exporter(id){
   }
   if (!ok){ const a = document.createElement('a'); a.href = URL.createObjectURL(z); a.download = nom; document.body.append(a); a.click(); a.remove() }
   const ex = T.lire('exportes', {}); ex[id] = { date: new Date().toISOString(), nombre: ps.length, fichier: nom }; T.ecrire('exportes', ex);
-  aEffacer = { id, ids: ps.map(p => p.id), cles: ps.map(p => p.cle) };
-  $('resume').textContent = 'Exporté : ' + nom + ' (' + ps.length + ' phrases). Regarde dans Fichiers qu\'il est bien là, puis efface le bloc du téléphone.';
-  $('boutonsMes').replaceChildren(...[['Oui, il est dans Fichiers : effacer', effacerBloc, 'gros'], ['Pas encore', () => { aEffacer = null; majMes() }]].map(([t, f, c]) => { const x = document.createElement('button'); x.textContent = t; if (c) x.className = c; x.onclick = f; return x }));
+  aEffacer = { id, nom: m.nom, ids: ps.map(p => p.id), cles: ps.map(p => p.cle) };
+  $('resume').textContent = 'Exporté : ' + nom + ' (' + ps.length + ' phrases). Vérifie qu\'il est bien arrivé (Telegram ou Fichiers), puis efface-le du téléphone.';
+  $('boutonsMes').replaceChildren(...[['Oui, c\'est bien parti : effacer du téléphone', effacerBloc, 'gros'], ['Pas encore', () => { aEffacer = null; majMes() }]].map(([t, f, c]) => { const x = document.createElement('button'); x.textContent = t; if (c) x.className = c; x.onclick = f; return x }));
 }
 let aEffacer = null;
 async function effacerBloc(){
@@ -502,8 +532,8 @@ async function effacerBloc(){
   T.ecrire('archive', arch);
   enMemoire = enMemoire.filter(p => !aEffacer.ids.includes(p.id));
   try { await tx('readwrite', s => { aEffacer.ids.forEach(id => s.delete(id)) }) } catch {}
-  const nom = bloc(aEffacer.id).nom; aEffacer = null;
-  await majMes(); $('resume').textContent = 'Bloc ' + nom + ' effacé du téléphone. Il reste dans Fichiers.';
+  const nom = aEffacer.nom; aEffacer = null;
+  await majMes(); $('resume').textContent = 'Effacé du téléphone : ' + nom + '. Le zip envoyé est gardé là où tu l\'as mis.';
 }
 
 /* ---------- panneau Mes phrases : un bouton par bloc à envoyer ---------- */
@@ -512,11 +542,88 @@ async function majMes(garderTexte){
   const ps = await recompter(), parMonde = {};
   ps.forEach(p => parMonde[p.monde] = (parMonde[p.monde] || 0) + 1);
   if (!garderTexte) $('resume').textContent = ps.length
-    ? ps.length + ' phrases sur ce téléphone. Envoie un bloc dans Fichiers (il est mieux de le finir avant).'
+    ? ps.length + ' phrases sur ce téléphone. ' + (GH() ? (erreurEnvoi ? 'Envoi en attente (' + erreurEnvoi + '), je réessaie toutes les minutes.' : 'Envoi en cours…') : 'Branche l\'envoi automatique, ou envoie-les à la main (Telegram, Fichiers).')
     : 'Aucune phrase sur le téléphone. ' + Object.keys(T.lire('exportes', {})).length + ' bloc(s) déjà envoyé(s).';
-  const b = data.mondes.filter(m => parMonde[m.id]).map(m => ['Envoyer ' + m.nom + ' (' + parMonde[m.id] + ', ' + avancement(m.id) + ' %)', () => exporter(m.id), avancement(m.id) >= 100 ? 'gros' : '']);
+  const b = ps.length ? [['Envoyer tout (' + ps.length + ') : Telegram, Fichiers…', () => exporter('tout'), 'gros']] : [];
+  b.push(...data.mondes.filter(m => parMonde[m.id]).map(m => ['Envoyer ' + m.nom + ' (' + parMonde[m.id] + ', ' + avancement(m.id) + ' %)', () => exporter(m.id), avancement(m.id) >= 100 ? 'gros' : '']));
+  b.unshift([GH() ? 'Envoi automatique : branché ✓' : 'Brancher l\'envoi automatique', ouvrirGh, GH() ? '' : 'gros']);
   b.push(['Retour', () => $('pMes').classList.remove('ouvert')]);
   $('boutonsMes').replaceChildren(...b.map(([t, f, c]) => { const x = document.createElement('button'); x.textContent = t; if (c) x.className = c; x.onclick = f; return x }));
+}
+
+/* ---------- envoi automatique vers le dépôt privé (jeton gardé sur ce téléphone seulement) ---------- */
+const DEPOT = 'ReMade06/oreille-donnees';
+const GH = () => T.lire('gh', null);
+const ghApi = (chemin, o = {}) => fetch('https://api.github.com/repos/' + DEPOT + chemin, { ...o, headers: { Authorization: 'Bearer ' + GH().token, Accept: 'application/vnd.github+json', ...(o.headers || {}) } });
+function b64(buf){ const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s) }
+const deposer = (chemin, contenu, message) => ghApi('/contents/' + chemin.split('/').map(encodeURIComponent).join('/'), { method: 'PUT', body: JSON.stringify({ message, content: contenu }) });
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+let envoiEnCours = false, erreurEnvoi = '';
+async function envoyer(){
+  if (envoiEnCours || !GH() || !navigator.onLine) return;
+  envoiEnCours = true; erreurEnvoi = '';
+  try {
+    const ps = (await toutes()).sort((a, b) => a.date < b.date ? -1 : 1);
+    for (const p of ps){
+      const d = new Date(p.date), nom = p.monde + '_' + p.geste + '_' + horo(d) + '_' + p.id.slice(-4), dossier = 'phrases/' + ymd(d) + '/';
+      const { audio, audio_buf, ...meta } = p; meta.fichier_audio = nom + '.' + ext(p.format);
+      const r1 = await deposer(dossier + meta.fichier_audio, b64(await audioDe(p).arrayBuffer()), 'Phrase ' + nom);
+      if (!r1.ok && r1.status !== 422) throw new Error('GitHub a répondu ' + r1.status);
+      const r2 = await deposer(dossier + nom + '.json', b64(new TextEncoder().encode(JSON.stringify(meta, null, 2))), 'Fiche ' + nom);
+      if (!r2.ok && r2.status !== 422) throw new Error('GitHub a répondu ' + r2.status);
+      const arch = T.lire('archive', {}); arch[p.cle] = (arch[p.cle] || 0) + 1; T.ecrire('archive', arch);   // garder le compte
+      await retirer(p.id);
+      T.ecrire('envoyees', T.lire('envoyees', 0) + 1);
+      await recompter();
+    }
+  } catch (e) { erreurEnvoi = (e && e.message) || 'réseau'; $('nb').textContent = 'envoi en attente'; }
+  envoiEnCours = false;
+}
+window.addEventListener('online', envoyer);
+setInterval(envoyer, 60000);
+
+function ouvrirGh(){
+  $('jeton').value = ''; $('ghEtat').textContent = GH() ? 'Déjà branché ✓. Colle un nouveau code seulement pour le changer.' : '';
+  const b = [['Enregistrer et tester', testerGh, 'gros'], ['Retour', () => $('pGh').classList.remove('ouvert')]];
+  if (GH()) b.splice(1, 0, ['Débrancher', () => { T.ecrire('gh', null); $('ghEtat').textContent = 'Débranché. Le code est effacé de ce téléphone.'; recompter() }]);
+  $('boutonsGh').replaceChildren(...b.map(([t, f, c]) => { const x = document.createElement('button'); x.textContent = t; if (c) x.className = c; x.onclick = f; return x }));
+  $('pGh').classList.add('ouvert');
+}
+async function testerGh(){
+  const token = $('jeton').value.trim(); if (!token) return;
+  $('ghEtat').textContent = 'Je teste…';
+  try {
+    const r = await fetch('https://api.github.com/repos/' + DEPOT, { headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' } });
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json(); if (!j.permissions || !j.permissions.push) throw new Error('droit d\'écrire manquant');
+    T.ecrire('gh', { token }); $('jeton').value = '';
+    $('ghEtat').textContent = 'Branché ✓. Tes phrases partent maintenant toutes seules.';
+    recompter(); envoyer(); chargerLots();
+  } catch (e) { $('ghEtat').textContent = 'Ça ne marche pas (' + e.message + '). Vérifie le dépôt oreille-donnees et « Contents : Read and write ».' }
+}
+
+/* ---------- lots déposés par Johnny (phrases ratées + termes qui reviennent) ---------- */
+let mondesBase = null;
+function integrerLots(lots){
+  mondesBase = mondesBase || data.mondes;
+  const ml = (lots || []).filter(l => l && Array.isArray(l.phrases) && l.phrases.length).map(l => ({ id: 'lot-' + l.lot, nom: l.titre || 'Lot ' + l.lot, lot: true,
+    consignes: l.phrases.filter(p => p && p.texte).map(p => ({ texte: String(p.texte), geste: p.geste || (p.type === 'terme' ? 'terme' : 'phrase'), type: p.type || 'ratee', monde_cible: p.monde || '', origine: p.origine || '' })) }));
+  data.mondes = ml.concat(mondesBase);
+  const neuf = ml.find(m => avancement(m.id) < 100);
+  if (neuf && !(bloc(theme) && bloc(theme).lot && avancement(theme) < 100)){ theme = neuf.id; return neuf }
+}
+async function chargerLots(){
+  if (!GH() || !navigator.onLine) return;
+  try {
+    const r = await ghApi('/contents/lots'); if (!r.ok) return;
+    const noms = (await r.json()).filter(f => f.name.endsWith('.json')).map(f => f.name).sort();
+    const lots = [];
+    for (const n of noms){ const x = await ghApi('/contents/lots/' + encodeURIComponent(n), { headers: { Accept: 'application/vnd.github.raw+json' } }); if (x.ok) try { lots.push(await x.json()) } catch {} }
+    T.ecrire('lots', lots);
+    const neuf = integrerLots(lots);
+    await recompter();
+    if (neuf && !mainsLibres && !serie){ choisir(); ecranPret(); $('etat').textContent = 'Nouveau : ' + neuf.nom + ' (' + neuf.consignes.length + ' phrases), proposé en premier.' }
+  } catch {}
 }
 
 /* ---------- démarrage ---------- */
@@ -526,10 +633,11 @@ $('bMes').onclick = () => { majMes(); ouvrirMes() };
 (async () => {
   try { const r = await fetch('consignes.json', { cache: 'no-store' }); if (r.ok) data = await r.json() } catch {}
   if (!data){ $('consigne').textContent = 'Consignes introuvables.'; return }
-  theme = T.lire('theme', data.mondes[0].id); if (!bloc(theme)) theme = data.mondes[0].id;
+  theme = T.lire('theme', data.mondes[0].id); integrerLots(T.lire('lots', [])); if (!bloc(theme)) theme = data.mondes[0].id;
   try { await ouvrirBase(); await recompter() } catch { $('etat').textContent = 'Stockage indisponible (navigation privée ?).' }
   choisir(); ecranPret();
   if (!format()) $('etat').textContent = 'Attention : ce navigateur ne sait pas enregistrer le son.';
+  envoyer(); chargerLots();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist() } catch {}
 })();
 }
