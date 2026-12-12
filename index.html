@@ -147,6 +147,7 @@ let analyseur = null, finAuto = null;
 async function ouvrirMicro(){
   if (!navigator.mediaDevices || !window.MediaRecorder){ $('etat').textContent = 'Ce navigateur ne peut pas enregistrer. Ouvre la page dans Safari.'; return false }
   try {
+    session('play-and-record');
     if (!(flux && flux.active)){ flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); analyseur = null }
   } catch (e) { $('etat').textContent = 'Micro refusé. Réglages > Safari > Micro > Autoriser, puis recharge la page.'; return false }
   try {
@@ -225,14 +226,35 @@ async function garder(){
 
 /* ---------- mains libres ---------- */
 let mainsLibres = false, reco = null, recoTexte = '', recoOk = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-function dire(texte){
+/* iPhone : la voix et les bips ne marchent qu'après un premier essai fait pendant un appui,
+   et le micro ouvert envoie le son dans l'écouteur du téléphone (très bas). On débloque au premier appui
+   et on ferme le micro pendant que l'appli parle. */
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let debloque = false;
+function amorcer(){
+  try { ctxAudio = ctxAudio || new (window.AudioContext || window.webkitAudioContext)(); ctxAudio.resume() } catch {}
+  if (debloque || !window.speechSynthesis) return;
+  try { const u = new SpeechSynthesisUtterance('.'); u.volume = 0; u.lang = 'fr-FR'; speechSynthesis.speak(u); debloque = true } catch {}
+}
+document.addEventListener('click', amorcer, true);
+document.addEventListener('touchend', amorcer, true);
+const session = t => { try { if (navigator.audioSession) navigator.audioSession.type = t } catch {} };
+function fermerMicro(){ if (flux){ flux.getTracks().forEach(t => t.stop()); flux = null; analyseur = null } }
+let parole = null;
+async function dire(texte){
+  if (IOS){ fermerMicro(); session('playback'); await dodo(150) }
+  await direBrut(texte);
+}
+function direBrut(texte){
   return new Promise(ok => {
     if (!window.speechSynthesis) return ok();
     const u = new SpeechSynthesisUtterance(texte); u.lang = 'fr-FR'; u.rate = 1.05;
     const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith('fr')); if (v) u.voice = v;
     let fait = false; const fin = () => { if (!fait){ fait = true; ok() } };
     u.onend = fin; u.onerror = fin; setTimeout(fin, 2500 + texte.length * 90);
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
+    parole = u;                                       // garder une référence, sinon Safari perd la fin de lecture
+    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+    speechSynthesis.resume(); speechSynthesis.speak(u);
   });
 }
 function bip(freq = 880, ms = 120){
@@ -317,6 +339,7 @@ async function enchainer(){
   document.querySelectorAll('#boutons button').forEach(b => b.addEventListener('click', () => suiteAnnulee = true, { once: true }));
   await dire('Série finie. ' + faites() + ' phrases. ' + (blocFini ? 'Le bloc est fini, je passe au bloc suivant' : 'Série suivante') + ' dans 10 secondes. Dis stop pour arrêter.');
   if (suiteAnnulee) return;
+  if (!await ouvrirMicro()) return;
   ecouterMots();
   let fond = 0; const t0 = Date.now(), etat = $('etat'); let stop = false, parleMs = 0, dernierT = t0;
   while (!suiteAnnulee){
@@ -351,8 +374,9 @@ async function lancerMainsLibres(){
   let vides = 0, lire = true, fin = false, attendre = false, precedent = null;
   while (mainsLibres){
     $('niveau').hidden = true; $('etat').className = 'etat';
-    if (lire){ $('etat').textContent = 'Je lis la consigne…'; await dire(courante.texte); if (!mainsLibres) break; await bip(880) }
+    if (lire){ $('etat').textContent = 'Je lis la phrase…'; await dire(courante.texte); if (!mainsLibres) break; await bip(880) }
     else await bip(1100, 70);
+    if (!await ouvrirMicro()){ mainsLibres = false; break }
     ecouterMots();
     dernier = await enregistrer(true, attendre ? 30000 : lire ? 15000 : 4000); attendre = false;
     const texte = await couperMots();
