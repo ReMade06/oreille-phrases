@@ -88,8 +88,16 @@ const ouvrirBase = () => new Promise((ok, ko) => {
   r.onsuccess = () => ok(base = r.result); r.onerror = () => ko(r.error);
 });
 const tx = (mode, f) => new Promise((ok, ko) => { const t = base.transaction('phrases', mode); const s = t.objectStore('phrases'); const r = f(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => ko(t.error) });
-const toutes = () => tx('readonly', s => s.getAll());
-const ajouter = p => tx('readwrite', s => s.put(p));
+/* Safari refuse parfois de ranger un « Blob » audio dans sa base : on range les octets bruts.
+   Si la base ne répond pas du tout, on garde en mémoire (à envoyer avant de fermer la page). */
+let enMemoire = [];
+const toutes = async () => { let l = []; try { if (base) l = await tx('readonly', s => s.getAll()) } catch {} return l.concat(enMemoire) };
+async function ajouter(p){
+  try { if (!base) await ouvrirBase(); await tx('readwrite', s => s.put(p)) }
+  catch (e) { enMemoire.push(p); erreurStockage = (e && (e.name + ' ' + e.message)) || 'base indisponible' }
+}
+let erreurStockage = '';
+const audioDe = p => p.audio instanceof Blob ? p.audio : new Blob([p.audio_buf], { type: p.format });
 
 /* ---------- consignes ---------- */
 const plat = () => data.mondes.flatMap(m => m.consignes.map((c, i) => ({ ...c, monde: m.id, nomMonde: m.nom, cle: cleDe(m, c, i) })));
@@ -112,7 +120,7 @@ function majBloc(){ if (data && theme !== 'tous' && bloc(theme)) $('nomTheme').t
 }
 let vues = [], seance = 0, variantes = 0;
 function compteurs(){
-  $('sous').textContent = courante.nomMonde + ' · répète cette phrase · séance : ' + seance;
+  $('sous').textContent = courante.nomMonde + ' · répète cette phrase · séance : ' + seance + (enMemoire.length ? ' · ⚠ gardées en mémoire seulement, envoie-les avant de fermer' : '');
 }
 function choisir(){
   variantes = 0;
@@ -212,11 +220,11 @@ async function sauver(texte){
   const d = new Date();
   const p = { id: d.getTime() + '-' + Math.random().toString(36).slice(2, 6), cle: courante.cle, monde: courante.monde, geste: courante.geste, consigne: courante.texte,
     date: d.toISOString(), date_locale: d.toLocaleString('fr-FR'), duree_s: +dernier.duree.toFixed(2), format: dernier.type,
-    mode: mainsLibres ? 'mains libres' : 'boutons', texte_reconnu: texte || '', appareil: navigator.userAgent, audio: dernier.blob };
+    mode: mainsLibres ? 'mains libres' : 'boutons', texte_reconnu: texte || '', appareil: navigator.userAgent, audio_buf: await dernier.blob.arrayBuffer() };
   await ajouter(p); await recompter(); dernierId = p.id; seance++; variantes++; compteurs();
 }
 let dernierId = null;
-const retirer = id => tx('readwrite', s => s.delete(id));
+const retirer = async id => { enMemoire = enMemoire.filter(p => p.id !== id); try { await tx('readwrite', s => s.delete(id)) } catch {} };
 async function garder(){
   if (audio) audio.pause();
   try { await sauver() } catch (e) { $('etat').textContent = 'Pas pu garder la phrase (mémoire pleine ?). Exporte puis vide.'; return }
@@ -400,7 +408,7 @@ async function lancerMainsLibres(){
       lire = true; continue;
     }
     vides = 0;
-    try { await sauver(texte) } catch { await dire('Mémoire pleine. Pause.'); break }
+    try { await sauver(texte) } catch { await dire('Je n\'arrive pas à garder la phrase. Pause.'); $('etat').textContent = 'Erreur : ' + erreurStockage; break }
     if (serie){ serie[rang].n = variantes; dessinerSerie() }
     await bip(660, 90);
     precedent = { rang, id: dernierId }; lire = true;           // mode lecture : phrase suivante tout de suite
@@ -468,7 +476,7 @@ async function exporter(id){
   const fichiers = [], index = [];
   ps.sort((a, b) => a.date < b.date ? -1 : 1).forEach((p, i) => {
     const base = 'phrases/' + p.monde + '_' + p.geste + '_' + horo(new Date(p.date)) + '_' + (i + 1);
-    const { audio: a, ...meta } = p; meta.fichier_audio = base.split('/')[1] + '.' + ext(p.format);
+    const a = audioDe(p), { audio, audio_buf, ...meta } = p; meta.fichier_audio = base.split('/')[1] + '.' + ext(p.format);
     fichiers.push({ nom: base + '.' + ext(p.format), data: a }, { nom: base + '.json', data: JSON.stringify(meta, null, 2) });
     index.push(meta);
   });
@@ -492,7 +500,8 @@ async function effacerBloc(){
   const arch = T.lire('archive', {});
   aEffacer.cles.forEach(k => arch[k] = (arch[k] || 0) + 1);
   T.ecrire('archive', arch);
-  await tx('readwrite', s => { aEffacer.ids.forEach(id => s.delete(id)) });
+  enMemoire = enMemoire.filter(p => !aEffacer.ids.includes(p.id));
+  try { await tx('readwrite', s => { aEffacer.ids.forEach(id => s.delete(id)) }) } catch {}
   const nom = bloc(aEffacer.id).nom; aEffacer = null;
   await majMes(); $('resume').textContent = 'Bloc ' + nom + ' effacé du téléphone. Il reste dans Fichiers.';
 }
