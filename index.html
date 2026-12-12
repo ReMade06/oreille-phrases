@@ -19,7 +19,7 @@ header b{color:var(--ink)}
 main{flex:1;display:flex;flex-direction:column;gap:16px;padding-bottom:16px}
 .carte{background:var(--card);border-radius:20px;padding:22px 20px;flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px}
 .carte small{color:var(--mute);font-size:16px}
-.carte p{margin:0;font-size:27px;line-height:1.3;font-weight:600}
+.carte p{margin:0;font-size:32px;line-height:1.3;font-weight:600}
 .serie{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:15px;color:var(--mute)}
 .serie li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .serie li.ici{color:var(--ink);font-weight:700}
@@ -51,7 +51,7 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;padding-bottom:16px}
  <button id="bMes">Mes phrases (<b id="nb">0</b>)</button>
 </header>
 <main>
- <div class="carte"><small id="sous">Dis-le à ta façon, pas mot pour mot.</small><p id="consigne">Chargement…</p></div>
+ <div class="carte"><small id="sous">Répète cette phrase.</small><p id="consigne">Chargement…</p></div>
  <ol class="serie" id="serie" hidden></ol>
  <div class="niveau" id="niveau" hidden><i id="barre"></i></div>
  <div class="etat" id="etat"></div>
@@ -59,7 +59,7 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;padding-bottom:16px}
 </main>
 
 <div class="panneau" id="pTheme">
- <h2>Choisis un bloc</h2><p>Un bloc est fini quand chaque consigne a été dite 3 fois.</p>
+ <h2>Choisis un bloc</h2><p>Un bloc est fini quand chaque phrase a été répétée une fois.</p>
  <div class="liste" id="listeThemes"></div>
  <div class="boutons"><button id="fermeTheme">Retour</button></div>
 </div>
@@ -71,7 +71,7 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;padding-bottom:16px}
 </div>
 
 <script>
-const CONSIGNES_INTEGREES = {"version": 2, "note": "Une consigne = une situation. Thomas la dit à sa façon, pas mot pour mot. Ajouter des lignes ici pour enrichir.", "mondes": [{"id": "bateaux", "nom": "Bateaux", "consignes": [{"geste": "colle", "texte": "Tu viens de copier la position du bateau Azur sur MarineTraffic. Demande à Johnny de le poser à cet endroit."}, {"geste": "colle", "texte": "Donne à Johnny la position du bateau Azur : 43 degrés 33 nord, 7 degrés 01 est."}, {"geste": "trajet", "texte": "Le bateau Azur part de Cannes, va à Antibes et arrive le 23 au soir. Dis-le à Johnny."}, {"geste": "trajet", "texte": "Le bateau Lady Mary quitte Monaco demain matin pour Calvi, sans se presser. Préviens Johnny."}, {"geste": "ajoute", "texte": "Ajoute un nouveau bateau à suivre : Blue Moon, numéro MMSI 227 123 456."}, {"geste": "annule", "texte": "Le voyage du bateau Azur est annulé. Demande à Johnny d'effacer son trajet."}, {"geste": "ou", "texte": "Demande à Johnny où se trouve le bateau Lady Mary en ce moment."}, {"geste": "ouvre", "texte": "Demande à Johnny d'ouvrir la carte des bateaux."}]}, {"id": "fusion", "nom": "Fusion", "consignes": [{"geste": "ouvre", "texte": "Demande à Johnny d'ouvrir le modèle Fusion du taquet YAMA."}, {"geste": "nomenclature", "texte": "Demande ce qu'il y a dans la nomenclature de la flasque du haut."}, {"geste": "prix", "texte": "La vis M6 de 20 passe à 12 centimes. Dis à Johnny de mettre le prix à jour."}, {"geste": "fournisseur", "texte": "Pour la flasque du haut, le fournisseur devient Émile Maurin. Dis-le à Johnny."}, {"geste": "matiere", "texte": "Demande quel brut il faut commander pour la flasque du haut."}, {"geste": "export", "texte": "Demande à Johnny de sortir le STEP de la flasque du haut pour un client."}]}, {"id": "boite", "nom": "Boîte d'entrée", "consignes": [{"geste": "note", "texte": "Une idée te vient en usinant : faire un gabarit pour les flasques. Dicte-la à Johnny."}, {"geste": "rappel", "texte": "Demande à Johnny de te rappeler d'appeler Émile Maurin demain à 9 h."}, {"geste": "tache", "texte": "Ajoute une tâche : préparer le devis de Metalworks avant vendredi."}, {"geste": "lis", "texte": "Demande à Johnny ce qu'il y a de nouveau dans la boîte d'entrée."}, {"geste": "range", "texte": "Demande à Johnny de ranger la facture CMIC dans le dossier compta."}]}, {"id": "atelier", "nom": "Atelier", "consignes": [{"geste": "etat", "texte": "Demande à Johnny où en est la Hurco."}, {"geste": "temps", "texte": "Demande combien de temps il reste sur l'usinage en cours."}, {"geste": "piece", "texte": "Dis à Johnny que la pièce en cours est finie et contrôlée."}, {"geste": "probleme", "texte": "Un outil vient de casser. Signale-le à Johnny."}, {"geste": "suivante", "texte": "Demande à Johnny quelle est la prochaine pièce à lancer."}, {"geste": "ouvre", "texte": "Demande à Johnny d'ouvrir la vue de l'atelier."}]}, {"id": "general", "nom": "Johnny en général", "consignes": [{"geste": "journee", "texte": "Demande à Johnny le résumé de ta journée."}, {"geste": "file", "texte": "Demande à Johnny où en est la file de travail de cette nuit."}, {"geste": "annule", "texte": "Johnny a mal compris. Dis-lui d'annuler ce qu'il vient de faire."}, {"geste": "confirme", "texte": "Johnny te demande une confirmation. Réponds-lui oui, à ta façon."}, {"geste": "refuse", "texte": "Johnny te demande une confirmation. Réponds-lui non, à ta façon."}]}]};
+const CONSIGNES_INTEGREES = {"version": 3, "mode": "lecture", "note": "Une ligne = une phrase exacte que Thomas répète. Phrases courtes (3 à 10 mots), sans chiffres difficiles. Ajouter des lignes pour enrichir.", "mondes": [{"id": "bateaux", "nom": "Bateaux", "consignes": [{"geste": "colle", "texte": "Pose Azur là où je viens de coller."}, {"geste": "colle", "texte": "Mets le bateau Azur à cette position."}, {"geste": "colle", "texte": "Colle la position d'Azur."}, {"geste": "colle", "texte": "Azur est ici, enregistre-le."}, {"geste": "trajet", "texte": "Azur part de Cannes pour Antibes demain."}, {"geste": "trajet", "texte": "Lady Mary va à Calvi ce week-end."}, {"geste": "trajet", "texte": "Azur arrive à Monaco samedi soir."}, {"geste": "trajet", "texte": "Lady Mary part de Nice demain matin."}, {"geste": "ajoute", "texte": "Ajoute le bateau Blue Moon."}, {"geste": "ajoute", "texte": "Suis aussi le bateau Lady Mary."}, {"geste": "ajoute", "texte": "Nouveau bateau à suivre : Azur."}, {"geste": "annule", "texte": "Annule le trajet d'Azur."}, {"geste": "annule", "texte": "Laisse tomber le voyage de Lady Mary."}, {"geste": "annule", "texte": "Efface la route de Blue Moon."}, {"geste": "ou", "texte": "Il est où, Azur ?"}, {"geste": "ou", "texte": "Où est Lady Mary en ce moment ?"}, {"geste": "ou", "texte": "Montre-moi Blue Moon."}, {"geste": "ouvre", "texte": "Ouvre la carte des bateaux."}, {"geste": "ouvre", "texte": "Montre-moi les bateaux."}, {"geste": "ouvre", "texte": "Affiche la carte."}]}, {"id": "fusion", "nom": "Fusion", "consignes": [{"geste": "ouvre", "texte": "Ouvre le taquet dans Fusion."}, {"geste": "ouvre", "texte": "Lance Fusion sur la flasque."}, {"geste": "ouvre", "texte": "Ouvre-moi la pièce du client."}, {"geste": "nomenclature", "texte": "Qu'est-ce qu'il y a dans la flasque ?"}, {"geste": "nomenclature", "texte": "Donne-moi la nomenclature du taquet."}, {"geste": "nomenclature", "texte": "Liste les pièces de la flasque."}, {"geste": "prix", "texte": "Change le prix de la vis."}, {"geste": "prix", "texte": "La vis passe à douze centimes."}, {"geste": "prix", "texte": "Mets à jour le prix du taquet."}, {"geste": "fournisseur", "texte": "Prends Émile Maurin pour la flasque."}, {"geste": "fournisseur", "texte": "Change le fournisseur de la vis."}, {"geste": "fournisseur", "texte": "Commande ça chez Émile Maurin."}, {"geste": "matiere", "texte": "Quel brut pour la flasque ?"}, {"geste": "matiere", "texte": "Il me faut combien de matière ?"}, {"geste": "matiere", "texte": "Qu'est-ce que je commande en inox ?"}, {"geste": "export", "texte": "Sors le STEP de la flasque."}, {"geste": "export", "texte": "Fais le plan du taquet."}, {"geste": "export", "texte": "Exporte la pièce pour le client."}]}, {"id": "boite", "nom": "Boîte d'entrée", "consignes": [{"geste": "note", "texte": "Note : faire un gabarit pour les flasques."}, {"geste": "note", "texte": "Note une idée."}, {"geste": "note", "texte": "Retiens ça pour plus tard."}, {"geste": "rappel", "texte": "Rappelle-moi d'appeler Émile Maurin demain."}, {"geste": "rappel", "texte": "Rappelle-moi le devis à neuf heures."}, {"geste": "rappel", "texte": "Fais-moi penser à la facture lundi."}, {"geste": "tache", "texte": "Ajoute une tâche : le devis Metalworks."}, {"geste": "tache", "texte": "Mets ça dans mes tâches."}, {"geste": "tache", "texte": "À faire : rappeler Yannick."}, {"geste": "lis", "texte": "Quoi de neuf dans la boîte ?"}, {"geste": "lis", "texte": "Lis-moi les nouveautés."}, {"geste": "lis", "texte": "J'ai reçu quoi aujourd'hui ?"}, {"geste": "range", "texte": "Range ça dans le dossier compta."}, {"geste": "range", "texte": "Classe cette facture."}, {"geste": "range", "texte": "Mets ce fichier dans l'affaire YAMA."}]}, {"id": "atelier", "nom": "Atelier", "consignes": [{"geste": "etat", "texte": "Où en est la Hurco ?"}, {"geste": "etat", "texte": "La machine tourne toujours ?"}, {"geste": "etat", "texte": "Elle en est où, la Kern ?"}, {"geste": "temps", "texte": "Il reste combien de temps ?"}, {"geste": "temps", "texte": "Ça finit quand ?"}, {"geste": "temps", "texte": "Encore longtemps sur la Hurco ?"}, {"geste": "piece", "texte": "La pièce est finie."}, {"geste": "piece", "texte": "C'est bon, pièce contrôlée."}, {"geste": "piece", "texte": "J'ai fini la flasque."}, {"geste": "probleme", "texte": "J'ai cassé un outil."}, {"geste": "probleme", "texte": "Problème sur la Hurco."}, {"geste": "probleme", "texte": "La fraise est morte."}, {"geste": "suivante", "texte": "C'est quoi la prochaine pièce ?"}, {"geste": "suivante", "texte": "Je lance quoi maintenant ?"}, {"geste": "suivante", "texte": "Qu'est-ce qui reste à usiner ?"}, {"geste": "ouvre", "texte": "Montre-moi l'atelier."}, {"geste": "ouvre", "texte": "Ouvre la vue de l'atelier."}]}, {"id": "general", "nom": "Johnny en général", "consignes": [{"geste": "journee", "texte": "Résume-moi ma journée."}, {"geste": "journee", "texte": "J'ai fait quoi aujourd'hui ?"}, {"geste": "journee", "texte": "Fais-moi le point."}, {"geste": "file", "texte": "Où en est la file de nuit ?"}, {"geste": "file", "texte": "Le travail de cette nuit, ça avance ?"}, {"geste": "file", "texte": "Qu'est-ce qui tourne en ce moment ?"}, {"geste": "annule", "texte": "Non, annule."}, {"geste": "annule", "texte": "Laisse tomber."}, {"geste": "annule", "texte": "Oublie ça."}, {"geste": "annule", "texte": "Reviens en arrière."}, {"geste": "confirme", "texte": "Oui, vas-y."}, {"geste": "confirme", "texte": "C'est bon, valide."}, {"geste": "confirme", "texte": "D'accord, fais-le."}, {"geste": "confirme", "texte": "Ouais, go."}, {"geste": "refuse", "texte": "Non, pas ça."}, {"geste": "refuse", "texte": "Non, je ne suis pas d'accord."}, {"geste": "refuse", "texte": "Non, ça me plaît pas."}, {"geste": "refuse", "texte": "Non merci."}]}]};
 {
 const $ = id => document.getElementById(id);
 let data = CONSIGNES_INTEGREES, theme = 'tous', courante = null, enreg = null, flux = null, morceaux = [], debut = 0, minuteur = null, dernier = null, audio = null, ctxAudio = null;
@@ -92,7 +92,8 @@ const toutes = () => tx('readonly', s => s.getAll());
 const ajouter = p => tx('readwrite', s => s.put(p));
 
 /* ---------- consignes ---------- */
-const plat = () => data.mondes.flatMap(m => m.consignes.map((c, i) => ({ ...c, monde: m.id, nomMonde: m.nom, cle: m.id + '/' + c.geste + '/' + i })));
+const plat = () => data.mondes.flatMap(m => m.consignes.map((c, i) => ({ ...c, monde: m.id, nomMonde: m.nom, cle: cleDe(m, c, i) })));
+const cleDe = (m, c, i) => 'v' + (data.version || 1) + '/' + m.id + '/' + c.geste + '/' + i;
 let compte = {};
 async function recompter(){
   const ps = await toutes(); compte = {};
@@ -101,17 +102,17 @@ async function recompter(){
   ps.forEach(p => compte[p.cle] = (compte[p.cle] || 0) + 1);
   $('nb').textContent = ps.length; majBloc(); return ps;
 }
-const OBJECTIF = 3;   // façons à dire par consigne pour finir un bloc
+const OBJECTIF = 1;   // mode lecture : chaque phrase dite une fois
 const bloc = id => data.mondes.find(m => m.id === id);
 function avancement(id){
-  const m = bloc(id), cles = m.consignes.map((c, i) => m.id + '/' + c.geste + '/' + i);
+  const m = bloc(id), cles = m.consignes.map((c, i) => cleDe(m, c, i));
   return Math.round(100 * cles.reduce((s, k) => s + Math.min(compte[k] || 0, OBJECTIF), 0) / (OBJECTIF * cles.length));
 }
 function majBloc(){ if (data && theme !== 'tous' && bloc(theme)) $('nomTheme').textContent = bloc(theme).nom + ' · ' + avancement(theme) + ' %'
 }
 let vues = [], seance = 0, variantes = 0;
 function compteurs(){
-  $('sous').textContent = courante.nomMonde + ' · dis-le à ta façon' + (variantes ? ' · ' + variantes + (variantes > 1 ? ' façons dites' : ' façon dite') + ' ici' : '') + ' · séance : ' + seance;
+  $('sous').textContent = courante.nomMonde + ' · répète cette phrase · séance : ' + seance;
 }
 function choisir(){
   variantes = 0;
@@ -122,7 +123,7 @@ function choisir(){
   const score = c => (compte[c.cle] || 0) * 10 + (passees.includes(c.cle) ? 5 : 0) + (recentes.includes(c.cle) ? 1000 : 0) + Math.random();
   l.sort((a, b) => score(a) - score(b));
   courante = l[0]; vues.push(courante.cle);
-  $('consigne').textContent = courante.texte;
+  $('consigne').textContent = '« ' + courante.texte + ' »';
   compteurs();
   majBloc();
 }
@@ -184,7 +185,7 @@ function enregistrer(auto, attente = 10000){
         if (ecoule < 400) fond = Math.min(Math.max(fond, r), 0.03);                       // bruit de fond de l'atelier
         else if (!parle && r > Math.max(fond * 2.5, 0.015)) parle = true;
         else if (parle) calme = r < Math.max(fond * 1.8, 0.01) ? calme + dt : 0;
-        if ((parle && calme > 2200) || (!parle && ecoule > attente) || ecoule > 40000) return arreter();
+        if ((parle && calme > 1800) || (!parle && ecoule > attente) || ecoule > 40000) return arreter();
       } else if (r > 0.02) parle = true;
       requestAnimationFrame(tour);
     };
@@ -270,7 +271,7 @@ function nouvelleSerie(n){
 }
 function allerA(i){
   rang = i; courante = serie[i].c; variantes = serie[i].n;
-  $('consigne').textContent = courante.texte; compteurs(); dessinerSerie();
+  $('consigne').textContent = '« ' + courante.texte + ' »'; compteurs(); dessinerSerie();
 }
 function dessinerSerie(){
   if (!serie){ $('serie').hidden = true; return }
@@ -305,7 +306,7 @@ function ecranFin(){
     return boutons([['Envoyer le bloc ' + bloc(theme).nom, () => exporter(theme), 'gros'], ['Passer au bloc suivant', blocSuivant], ['Terminer', () => { serie = null; choisir(); ecranPret() }]]);
   }
   const ratees = serie.filter(x => !x.n).length;
-  $('sous').textContent = ratees ? ratees + ' consigne(s) ratée(s), en orange : touche-en une pour la refaire seule.' : 'Bravo. Une autre quand tu veux.';
+  $('sous').textContent = ratees ? ratees + ' phrase(s) ratée(s), en orange : touche-en une pour la refaire seule.' : 'Bravo. Une autre quand tu veux.';
   boutons([[ratees ? 'Refaire les ' + ratees + ' ratée(s)' : 'Une autre série de ' + serie.length, ratees ? refaireRatees : () => nouvelleSerie(serie.length), 'gros'], ['Refaire toute la série', refaireSerie], ['Terminer', () => { serie = null; choisir(); ecranPret() }]]);
 }
 function ecranPause(){
@@ -319,8 +320,8 @@ async function lancerMainsLibres(){
   mainsLibres = true;
   try { navigator.wakeLock && (await navigator.wakeLock.request('screen')) } catch {}
   boutons([['Pause', pauseMainsLibres, 'gros stop']]);
-  if (!T.lire('aideDite2', false)){ await dire('Je lis la consigne, tu la dis à ta façon. Après le petit bip aigu, tu peux en dire une autre façon, ou te taire pour passer à la suivante. Si tu cherches un nom, dis attends. Mots utiles : attends, refaire, suivante, pause.'); T.ecrire('aideDite2', true) }
-  let vides = 0, lire = true, fin = false, attendre = false;
+  if (!T.lire('aideDite3', false)){ await dire('Je lis une phrase, tu la répètes après le bip. Mots utiles : refaire, suivante, attends, pause.'); T.ecrire('aideDite3', true) }
+  let vides = 0, lire = true, fin = false, attendre = false, precedent = null;
   while (mainsLibres){
     $('niveau').hidden = true; $('etat').className = 'etat';
     if (lire){ $('etat').textContent = 'Je lis la consigne…'; await dire(courante.texte); if (!mainsLibres) break; await bip(880) }
@@ -331,9 +332,13 @@ async function lancerMainsLibres(){
     if (!mainsLibres) break;
     const o = ordre(texte);
     if (o === 'pause'){ await dire('Pause.'); break }
+    if (o === 'refaire' && !variantes && precedent && serie){    // « refaire » dit juste après : on revient sur la phrase d'avant
+      try { await retirer(precedent.id); seance--; serie[precedent.rang].n = 0; serie[precedent.rang].etat = ''; await recompter() } catch {}
+      allerA(precedent.rang); precedent = null; await dire('On refait.'); lire = true; continue;
+    }
     if (o === 'refaire'){
       if (dernierId && variantes){ try { await retirer(dernierId); variantes--; seance--; if (serie) serie[rang].n--; await recompter(); compteurs(); dessinerSerie() } catch {} dernierId = null }
-      await dire('On refait.'); lire = false; continue;
+      await dire('On refait.'); lire = true; continue;
     }
     if (o === 'encore'){ lire = false; continue }
     if (o === 'attends'){ await dire('Je t\'attends.'); attendre = true; lire = false; continue }
@@ -347,11 +352,8 @@ async function lancerMainsLibres(){
     try { await sauver(texte) } catch { await dire('Mémoire pleine. Pause.'); break }
     if (serie){ serie[rang].n = variantes; dessinerSerie() }
     await bip(660, 90);
-    lire = false;
-    if (variantes >= (serie ? 3 : 5)){                       // assez de façons pour cette fois : suivante
-      lire = true;
-      if (!suivanteSerie()){ fin = true; break }
-    }
+    precedent = { rang, id: dernierId }; lire = true;           // mode lecture : phrase suivante tout de suite
+    if (serie){ if (!suivanteSerie()){ fin = true; break } } else choisir();
   }
   const etaitEnCours = mainsLibres || fin;
   mainsLibres = false; arreter();
