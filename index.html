@@ -246,7 +246,7 @@ function ecouterMots(){
     const R = window.SpeechRecognition || window.webkitSpeechRecognition;
     reco = new R(); reco.lang = 'fr-FR'; reco.continuous = true; reco.interimResults = true;
     reco.onresult = e => { recoTexte = [...e.results].map(r => r[0].transcript).join(' ').trim() };
-    reco.onerror = e => { if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) recoOk = false };
+    reco.onerror = e => { if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'language-not-supported'].includes(e.error)) recoOk = false };
     reco.start();
   } catch { recoOk = false }
 }
@@ -309,6 +309,33 @@ function ecranFin(){
   $('sous').textContent = ratees ? ratees + ' phrase(s) ratée(s), en orange : touche-en une pour la refaire seule.' : 'Bravo. Une autre quand tu veux.';
   boutons([[ratees ? 'Refaire les ' + ratees + ' ratée(s)' : 'Une autre série de ' + serie.length, ratees ? refaireRatees : () => nouvelleSerie(serie.length), 'gros'], ['Refaire toute la série', refaireSerie], ['Terminer', () => { serie = null; choisir(); ecranPret() }]]);
 }
+/* fin de série : on enchaîne seul au bout de 10 s, sauf « stop » */
+let suiteAnnulee = false;
+async function enchainer(){
+  const blocFini = avancement(theme) >= 100, n = serie.length;
+  suiteAnnulee = false;
+  document.querySelectorAll('#boutons button').forEach(b => b.addEventListener('click', () => suiteAnnulee = true, { once: true }));
+  await dire('Série finie. ' + faites() + ' phrases. ' + (blocFini ? 'Le bloc est fini, je passe au bloc suivant' : 'Série suivante') + ' dans 10 secondes. Dis stop pour arrêter.');
+  if (suiteAnnulee) return;
+  ecouterMots();
+  let fond = 0; const t0 = Date.now(), etat = $('etat'); let stop = false, parleMs = 0, dernierT = t0;
+  while (!suiteAnnulee){
+    const reste = 10 - Math.floor((Date.now() - t0) / 1000);
+    if (reste <= 0) break;
+    etat.className = 'etat'; etat.textContent = 'Série suivante dans ' + reste + ' s… (dis « stop »)';
+    const r = niveau(), t = Date.now();
+    if (t - t0 < 400) fond = Math.max(fond, Math.min(r, 0.03));
+    else if (!recoOk && r > Math.max(fond * 2.5, 0.02)) parleMs += t - dernierT;   // sans reconnaissance : parler = stop
+    dernierT = t;
+    if (/stop|arret|pause|termine/.test((recoTexte || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) || parleMs > 500){ stop = true; break }
+    await dodo(100);
+  }
+  await couperMots();
+  if (suiteAnnulee) return;
+  if (stop){ etat.textContent = 'Arrêté. Une autre série quand tu veux.'; await dire('D\'accord, j\'arrête.'); return }
+  if (blocFini){ const m = data.mondes.find(m => avancement(m.id) < 100); if (!m){ etat.textContent = 'Tous les blocs sont finis. Merci !'; return dire('Tous les blocs sont finis. Merci !') } theme = m.id; T.ecrire('theme', theme) }
+  nouvelleSerie(n);
+}
 function ecranPause(){
   $('niveau').hidden = true; $('etat').className = 'etat';
   $('etat').textContent = 'Pause. ' + faites() + ' phrases dans cette série.';
@@ -357,7 +384,7 @@ async function lancerMainsLibres(){
   }
   const etaitEnCours = mainsLibres || fin;
   mainsLibres = false; arreter();
-  if (fin || finie()){ await dire('Série finie. ' + faites() + ' phrases.'); return ecranFin() }
+  if (fin || finie()){ ecranFin(); return enchainer() }
   if (serie) return ecranPause();
   ecranPret(); $('etat').textContent = 'Pause. ' + seance + ' phrases dans cette séance.';
 }
