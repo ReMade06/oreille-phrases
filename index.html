@@ -38,6 +38,7 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;padding-bottom:16px}
 .boutons button:active{filter:brightness(.85)}
 .panneau{position:fixed;inset:0;background:var(--bg);padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 16px);display:none;flex-direction:column;gap:14px;overflow:auto}
 .panneau.ouvert{display:flex}
+#pGh{z-index:2}
 .panneau h2{margin:4px 0;font-size:26px}
 .panneau p{margin:0;color:var(--mute)}
 .liste{display:grid;gap:10px}
@@ -510,8 +511,14 @@ async function exporter(id){
     fichiers.push({ nom: base + '.' + ext(p.format), data: a }, { nom: base + '.json', data: JSON.stringify(meta, null, 2) });
     index.push(meta);
   });
-  fichiers.push({ nom: 'index.json', data: JSON.stringify({ outil: 'Oreille, mes phrases', version: 2, bloc: id, nom_bloc: m.nom, avancement_pct: id === 'tout' ? null : avancement(id), exporte_le: new Date().toISOString(), nombre: ps.length, phrases: index }, null, 2) });
-  const nom = 'oreille_' + id + '_' + horo(new Date()) + '.zip';
+  // résumé par bloc : ce qui est fait, ce qui reste (pour l'agent qui récupère)
+  const blocsVus = [...new Set(ps.map(p => p.monde))];
+  const resume = blocsVus.map(b => { const mb = bloc(b); if (!mb) return { bloc: b, phrases_envoyees: ps.filter(p => p.monde === b).length };
+    return { bloc: b, nom: mb.nom, lot: !!mb.lot, phrases_envoyees: ps.filter(p => p.monde === b).length, avancement_pct: avancement(b),
+      phrases_restantes: mb.consignes.filter((c, i) => !(compte[cleDe(mb, c, i)] > 0)).map(c => c.texte) } });
+  fichiers.push({ nom: 'index.json', data: JSON.stringify({ outil: 'Oreille, mes phrases', version: 3, envoi: id, exporte_le: new Date().toISOString(), nombre: ps.length, blocs: resume, phrases: index }, null, 2) });
+  const nomsBlocs = blocsVus.map(b => b.replace(/^lot-/, 'lot')).join('-').slice(0, 40);
+  const nom = 'oreille_' + ymd(new Date()) + '_' + pad(new Date().getHours()) + 'h' + pad(new Date().getMinutes()) + '_' + nomsBlocs + '_' + ps.length + 'phrases.zip';
   const z = await zip(fichiers), fichier = new File([z], nom, { type: 'application/zip' });
   let ok = false;
   if (navigator.canShare && navigator.canShare({ files: [fichier] })){
@@ -587,7 +594,7 @@ function ouvrirGh(){
   const b = [['Enregistrer et tester', testerGh, 'gros'], ['Retour', () => $('pGh').classList.remove('ouvert')]];
   if (GH()) b.splice(1, 0, ['Débrancher', () => { T.ecrire('gh', null); $('ghEtat').textContent = 'Débranché. Le code est effacé de ce téléphone.'; recompter() }]);
   $('boutonsGh').replaceChildren(...b.map(([t, f, c]) => { const x = document.createElement('button'); x.textContent = t; if (c) x.className = c; x.onclick = f; return x }));
-  $('pGh').classList.add('ouvert');
+  $('pMes').classList.remove('ouvert'); $('pGh').classList.add('ouvert');
 }
 async function testerGh(){
   const token = $('jeton').value.trim(); if (!token) return;
