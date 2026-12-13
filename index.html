@@ -364,6 +364,7 @@ function ecranFin(){
   $('etat').className = 'etat'; $('etat').textContent = '';
   if (avancement(theme) >= 100){
     $('sous').textContent = 'Le bloc ' + bloc(theme).nom + ' est fini.';
+    if (GH()) return boutons([['Passer au bloc suivant', blocSuivant, 'gros'], ['Terminer', () => { serie = null; choisir(); ecranPret() }]]);
     return boutons([['Envoyer le bloc ' + bloc(theme).nom, () => exporter(theme), 'gros'], ['Passer au bloc suivant', blocSuivant], ['Terminer', () => { serie = null; choisir(); ecranPret() }]]);
   }
   const ratees = serie.filter(x => !x.n).length;
@@ -409,7 +410,9 @@ async function lancerMainsLibres(){
   mainsLibres = true;
   try { navigator.wakeLock && (await navigator.wakeLock.request('screen')) } catch {}
   boutons([['Pause', pauseMainsLibres, 'gros stop']]);
+  await dodo(1200);                                   // le Bluetooth et le haut-parleur basculent : on attend avant de parler
   if (!T.lire('aideDite3', false)){ await dire('Je lis une phrase, tu la répètes après le bip. Mots utiles : refaire, suivante, attends, pause.'); T.ecrire('aideDite3', true) }
+  else await dire(serie ? 'Série de ' + serie.length + '.' : 'C\'est parti.');   // si le début du son se perd, c'est cette annonce qui saute, pas la phrase
   let vides = 0, lire = true, fin = false, attendre = false, precedent = null;
   while (mainsLibres){
     $('niveau').hidden = true; $('etat').className = 'etat';
@@ -546,14 +549,18 @@ async function effacerBloc(){
 /* ---------- panneau Mes phrases : un bouton par bloc à envoyer ---------- */
 function ouvrirMes(){ $('pMes').classList.add('ouvert') }
 async function majMes(garderTexte){
-  const ps = await recompter(), parMonde = {};
-  ps.forEach(p => parMonde[p.monde] = (parMonde[p.monde] || 0) + 1);
-  if (!garderTexte) $('resume').textContent = ps.length
-    ? ps.length + ' phrases sur ce téléphone. ' + (GH() ? (erreurEnvoi ? 'Envoi en attente (' + erreurEnvoi + '), je réessaie toutes les minutes.' : 'Envoi en cours…') : 'Branche l\'envoi automatique, ou envoie-les à la main (Telegram, Fichiers).')
-    : 'Aucune phrase sur le téléphone. ' + Object.keys(T.lire('exportes', {})).length + ' bloc(s) déjà envoyé(s).';
-  const b = ps.length ? [['Envoyer tout (' + ps.length + ') : Telegram, Fichiers…', () => exporter('tout'), 'gros']] : [];
-  b.push(...data.mondes.filter(m => parMonde[m.id]).map(m => ['Envoyer ' + m.nom + ' (' + parMonde[m.id] + ', ' + avancement(m.id) + ' %)', () => exporter(m.id), avancement(m.id) >= 100 ? 'gros' : '']));
-  b.unshift([GH() ? 'Envoi automatique : branché ✓' : 'Brancher l\'envoi automatique', ouvrirGh, GH() ? '' : 'gros']);
+  const ps = await recompter(), env = T.lire('envoyees', 0);
+  const b = [];
+  if (GH()){
+    if (!garderTexte) $('resume').textContent = ps.length
+      ? 'Envoi automatique vers GitHub : ' + ps.length + ' phrase(s) en route' + (erreurEnvoi ? ' (pas de réseau ? je réessaie toutes les minutes).' : '…') + ' Déjà envoyées : ' + env + '.'
+      : 'Envoi automatique vers GitHub : tout est envoyé ✓ (' + env + ' phrases). Tu n\'as rien à faire.';
+    if (ps.length) b.push(['Réessayer l\'envoi maintenant', async () => { await envoyer(); majMes() }, 'gros']);
+  } else {
+    if (!garderTexte) $('resume').textContent = ps.length ? ps.length + ' phrase(s) sur ce téléphone, pas encore envoyées.' : 'Aucune phrase sur le téléphone.';
+    b.push(['Brancher l\'envoi automatique (GitHub)', ouvrirGh, 'gros']);
+    if (ps.length) b.push(['Envoyer tout à la main (Telegram)', () => exporter('tout')]);
+  }
   b.push(['Retour', () => $('pMes').classList.remove('ouvert')]);
   $('boutonsMes').replaceChildren(...b.map(([t, f, c]) => { const x = document.createElement('button'); x.textContent = t; if (c) x.className = c; x.onclick = f; return x }));
 }
