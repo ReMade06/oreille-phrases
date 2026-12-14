@@ -167,7 +167,13 @@ async function ouvrirMicro(){
   if (!navigator.mediaDevices || !window.MediaRecorder){ $('etat').textContent = 'Ce navigateur ne peut pas enregistrer. Ouvre la page dans Safari.'; return false }
   try {
     session('play-and-record');
-    if (!(flux && flux.active)){ setTimeout(detecterEcouteurs, 0); flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); analyseur = null }
+    if (!(flux && flux.active)){
+      const voulu = T.lire('micro', null);
+      const c = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+      try { flux = await navigator.mediaDevices.getUserMedia({ audio: voulu ? { ...c, deviceId: { exact: voulu } } : c }) }
+      catch (e) { if (!voulu) throw e; flux = await navigator.mediaDevices.getUserMedia({ audio: c }) }   // micro choisi absent (pas d'écouteurs) : celui par défaut
+      analyseur = null; nomMicro();
+    }
   } catch (e) { $('etat').textContent = 'Micro refusé. Réglages > Safari > Micro > Autoriser, puis recharge la page.'; return false }
   try {
     ctxAudio = ctxAudio || new (window.AudioContext || window.webkitAudioContext)();
@@ -262,18 +268,36 @@ const session = t => { try { if (navigator.audioSession) navigator.audioSession.
 function fermerMicro(){ if (flux){ flux.getTracks().forEach(t => t.stop()); flux = null; analyseur = null } }
 let parole = null;
 /* écouteurs branchés ? (le nom du micro le dit, une fois le micro autorisé) */
-let ecouteurs = false;
+let ecouteurs = false, microNom = '';
+function nomMicro(){
+  const t = flux && flux.getAudioTracks()[0]; microNom = (t && t.label) || '';
+  // seul le micro de l'iPhone oblige à couper pendant la lecture (sinon le son part dans l'écouteur d'appel)
+  ecouteurs = !!microNom && !/iphone|ipad|intégr|integr|built-in|internal|micro de l/i.test(microNom);
+  return microNom;
+}
+/* le micro rend-il du son ? (iOS livre parfois un micro muet au premier essai, surtout avec 2 appareils Bluetooth) */
+async function microPret(){
+  for (let essai = 0; essai < 2; essai++){
+    if (!await ouvrirMicro()) return false;
+    let max = 0; const t0 = Date.now();
+    while (Date.now() - t0 < 1200){ max = Math.max(max, niveau()); await dodo(60) }
+    if (max > 0.0005) { $('etat').textContent = 'Micro prêt ✓ ' + (microNom ? '(' + microNom + ')' : ''); return true }
+    fermerMicro(); await dodo(400);
+  }
+  $('etat').textContent = 'Le micro ne donne aucun son. Essaie « Mes phrases », puis « Changer de micro ».';
+  return true;            // on continue quand même : l'arrêt au silence gèrera
+}
 async function detecterEcouteurs(){
   try { const l = await navigator.mediaDevices.enumerateDevices();
     ecouteurs = l.some(d => d.kind === 'audioinput' && /airpods|bluetooth|casque|headset|ecouteur|écouteur|buds|beats|bose|sony|jabra|earpods|kopfh/i.test(d.label)) } catch {}
   return ecouteurs;
 }
-try { navigator.mediaDevices.addEventListener('devicechange', detecterEcouteurs) } catch {}
+try { navigator.mediaDevices.addEventListener('devicechange', () => { if (flux) nomMicro() }) } catch {}
 /* lire une phrase : sans écouteurs on coupe le micro (sinon le son part dans l'écouteur d'appel) ;
    avec écouteurs on le garde ouvert (chaque bascule Bluetooth mange le début de la phrase).
    Si la voix ne démarre pas, 2e essai, puis gros texte + double bip. */
 async function dire(texte){
-  if (IOS && !ecouteurs){ fermerMicro(); session('playback'); await dodo(150) }
+  if (IOS && flux && !ecouteurs){ fermerMicro(); session('playback'); await dodo(150) }
   let ok = await direBrut(texte);
   if (!ok){ try { speechSynthesis.cancel() } catch {} await dodo(250); ok = await direBrut(texte) }
   if (!ok){ alerteVisuelle(); await bip(988, 110); await bip(988, 110); await dodo(Math.min(4000, 1200 + texte.length * 45)) }
@@ -301,17 +325,24 @@ function bip(freq = 880, ms = 120){
   return dodo(ms + 60);
 }
 /* reconnaissance des mots-ordres : seulement si le navigateur l'offre ; jamais bloquante */
-function ecouterMots(){
-  recoTexte = ''; if (!recoOk) return;
+/* une seule reconnaissance pour toute la série : la démarrer et l'arrêter à chaque phrase
+   reprenait le micro à l'enregistrement (cause des débuts laborieux sur iPhone) */
+let recoResultats = [], recoRepere = 0, recoVoulue = false;
+function demarrerReco(){
+  if (!recoOk || reco) return;
   try {
     const R = window.SpeechRecognition || window.webkitSpeechRecognition;
     reco = new R(); reco.lang = 'fr-FR'; reco.continuous = true; reco.interimResults = true;
-    reco.onresult = e => { recoTexte = [...e.results].map(r => r[0].transcript).join(' ').trim() };
+    const decalage = recoResultats.length;
+    reco.onresult = e => { for (let i = 0; i < e.results.length; i++) recoResultats[decalage + i] = e.results[i][0].transcript };
     reco.onerror = e => { if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'language-not-supported'].includes(e.error)) recoOk = false };
+    reco.onend = () => { reco = null; if (recoVoulue && recoOk) setTimeout(demarrerReco, 300) };
     reco.start();
-  } catch { recoOk = false }
+  } catch { recoOk = false; reco = null }
 }
-function couperMots(){ try { reco && reco.stop() } catch {} reco = null; return dodo(recoOk ? 400 : 0).then(() => recoTexte) }
+function arreterReco(){ recoVoulue = false; try { reco && reco.stop() } catch {} reco = null }
+function ecouterMots(){ recoRepere = recoResultats.length; recoTexte = ''; recoVoulue = true; demarrerReco() }
+function couperMots(){ return dodo(recoOk ? 350 : 0).then(() => recoTexte = recoResultats.slice(recoRepere).filter(Boolean).join(' ').trim()) }
 const ordre = t => {
   const m = (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]/g, '').trim();
   if (!m || m.split(' ').length > 3) return '';
@@ -394,8 +425,8 @@ async function enchainer(){
     await dodo(100);
   }
   await couperMots();
-  if (suiteAnnulee) return;
-  if (stop){ etat.textContent = 'Arrêté. Une autre série quand tu veux.'; await dire('D\'accord, j\'arrête.'); return }
+  if (suiteAnnulee){ arreterReco(); return }
+  if (stop){ arreterReco(); etat.textContent = 'Arrêté. Une autre série quand tu veux.'; await dire('D\'accord, j\'arrête.'); return }
   if (blocFini){ const m = data.mondes.find(m => avancement(m.id) < 100); if (!m){ etat.textContent = 'Tous les blocs sont finis. Merci !'; return dire('Tous les blocs sont finis. Merci !') } theme = m.id; T.ecrire('theme', theme) }
   nouvelleSerie(n);
 }
@@ -406,7 +437,7 @@ function ecranPause(){
 }
 
 async function lancerMainsLibres(){
-  if (!await ouvrirMicro()) return;
+  if (!await microPret()) return;
   mainsLibres = true;
   try { navigator.wakeLock && (await navigator.wakeLock.request('screen')) } catch {}
   boutons([['Pause', pauseMainsLibres, 'gros stop']]);
@@ -449,12 +480,12 @@ async function lancerMainsLibres(){
     if (serie){ if (!suivanteSerie()){ fin = true; break } } else choisir();
   }
   const etaitEnCours = mainsLibres || fin;
-  mainsLibres = false; arreter();
+  mainsLibres = false; arreter(); if (!fin) arreterReco();
   if (fin || finie()){ ecranFin(); return enchainer() }
   if (serie) return ecranPause();
   ecranPret(); $('etat').textContent = 'Pause. ' + seance + ' phrases dans cette séance.';
 }
-function pauseMainsLibres(){ mainsLibres = false; try { speechSynthesis.cancel() } catch {} arreter(); couperMots() }
+function pauseMainsLibres(){ arreterReco(); mainsLibres = false; try { speechSynthesis.cancel() } catch {} arreter(); couperMots() }
 
 /* ---------- thèmes ---------- */
 function ouvrirThemes(){
@@ -561,8 +592,22 @@ async function majMes(garderTexte){
     b.push(['Brancher l\'envoi automatique (GitHub)', ouvrirGh, 'gros']);
     if (ps.length) b.push(['Envoyer tout à la main (Telegram)', () => exporter('tout')]);
   }
+  b.push(['Changer de micro (' + (microNom || 'par défaut') + ')', changerMicro]);
   b.push(['Retour', () => $('pMes').classList.remove('ouvert')]);
   $('boutonsMes').replaceChildren(...b.map(([t, f, c]) => { const x = document.createElement('button'); x.textContent = t; if (c) x.className = c; x.onclick = f; return x }));
+}
+
+async function changerMicro(){
+  try {
+    if (!flux) await ouvrirMicro();
+    const l = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+    if (l.length < 2){ $('resume').textContent = 'Un seul micro disponible : ' + (l[0] && l[0].label || 'celui de l\'appareil') + '.'; return }
+    const actuel = flux && flux.getAudioTracks()[0].getSettings().deviceId;
+    const i = (l.findIndex(d => d.deviceId === actuel) + 1) % l.length;
+    T.ecrire('micro', l[i].deviceId); fermerMicro(); await ouvrirMicro();
+    $('resume').textContent = 'Micro choisi : ' + (microNom || l[i].label) + '. Je le garde pour les prochaines fois.';
+    majMes(true);
+  } catch { $('resume').textContent = 'Impossible de changer de micro ici.' }
 }
 
 /* ---------- envoi automatique vers le dépôt privé (jeton gardé sur ce téléphone seulement) ---------- */
