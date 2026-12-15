@@ -169,6 +169,7 @@ async function ouvrirMicro(){
     const t = flux && flux.getAudioTracks()[0];
     if (!(t && t.readyState === 'live' && !t.muted)){
       fermerMicro();
+      session('auto');                       // en « playback » (après une pause), l'iPhone refuse le micro
       const voulu = T.lire('micro', null);
       const c = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
       try { flux = await navigator.mediaDevices.getUserMedia({ audio: voulu ? { ...c, deviceId: { exact: voulu } } : c }) }
@@ -176,7 +177,7 @@ async function ouvrirMicro(){
       analyseur = null; nomMicro();
     }
     session('play-and-record');
-  } catch (e) { $('etat').textContent = 'Micro refusé. Réglages > Safari > Micro > Autoriser, puis recharge la page.'; return false }
+  } catch (e) { $('etat').textContent = 'Micro refusé (' + (e && e.name || '?') + '). Réglages > Safari > Micro > Autoriser, puis recharge la page.'; return false }
   try {
     ctxAudio = ctxAudio || new (window.AudioContext || window.webkitAudioContext)();
     ctxAudio.resume();
@@ -215,7 +216,7 @@ function enregistrer(auto, attente = 10000){
         if (ecoule < 400) fond = Math.min(Math.max(fond, r), 0.03);                       // bruit de fond de l'atelier
         else if (!parle && r > Math.max(fond * 2.5, 0.015)) parle = true;
         else if (parle) calme = r < Math.max(fond * 1.8, 0.01) ? calme + dt : 0;
-        if ((parle && calme > 1800) || (!parle && ecoule > attente) || ecoule > 40000) return arreter();
+        if ((parle && calme > 2500) || (!parle && ecoule > attente) || ecoule > 40000) return arreter();
       } else if (r > 0.02) parle = true;
       requestAnimationFrame(tour);
     };
@@ -405,12 +406,14 @@ function ecranFin(){
 }
 /* fin de série : on enchaîne seul au bout de 10 s, sauf « stop » */
 let suiteAnnulee = false;
+let lancements = 0;
 async function enchainer(){
+  const moi = lancements;                     // une autre série lancée entre-temps : ne pas lui fermer son micro
   const blocFini = avancement(theme) >= 100, n = serie.length;
   suiteAnnulee = false;
   document.querySelectorAll('#boutons button').forEach(b => b.addEventListener('click', () => suiteAnnulee = true, { once: true }));
   await dire('Série finie. ' + faites() + ' phrases. ' + (blocFini ? 'Le bloc est fini, je passe au bloc suivant' : 'Série suivante') + ' dans 10 secondes. Dis stop pour arrêter.');
-  if (suiteAnnulee){ fermerMicro(); session('playback'); return }
+  if (suiteAnnulee){ if (moi === lancements){ fermerMicro(); session('playback') } return }
   if (await micVivant() === false) return;
   ecouterMots();
   let fond = 0; const t0 = Date.now(), etat = $('etat'); let stop = false, parleMs = 0, dernierT = t0;
@@ -426,7 +429,7 @@ async function enchainer(){
     await dodo(100);
   }
   await couperMots();
-  if (suiteAnnulee || stop || blocFini && !data.mondes.some(m => avancement(m.id) < 100)){ fermerMicro(); session('playback') }
+  if (moi === lancements && (suiteAnnulee || stop) || blocFini && !data.mondes.some(m => avancement(m.id) < 100)){ fermerMicro(); session('playback') }
   if (suiteAnnulee){ arreterReco(); return }
   if (stop){ arreterReco(); etat.textContent = 'Arrêté. Une autre série quand tu veux.'; await dire('D\'accord, j\'arrête.'); return }
   if (blocFini){ const m = data.mondes.find(m => avancement(m.id) < 100); if (!m){ etat.textContent = 'Tous les blocs sont finis. Merci !'; return dire('Tous les blocs sont finis. Merci !') } theme = m.id; T.ecrire('theme', theme) }
@@ -440,6 +443,7 @@ function ecranPause(){
 }
 
 async function lancerMainsLibres(){
+  lancements++;
   if (!await microPret()) return;
   mainsLibres = true;
   try { navigator.wakeLock && (await navigator.wakeLock.request('screen')) } catch {}
@@ -450,7 +454,7 @@ async function lancerMainsLibres(){
   let vides = 0, sauts = 0, lire = true, fin = false, attendre = false, precedent = null;
   while (mainsLibres){
     $('niveau').hidden = true; $('etat').className = 'etat';
-    if (lire){ $('etat').textContent = 'Je lis la phrase…'; await dire(courante.texte); if (!mainsLibres) break }
+    if (lire){ $('etat').textContent = 'Je lis la phrase…'; await dire(courante.texte); if (!mainsLibres) break; await dodo(400) }   // la fin de la question n'est pas mangée par le bip
     if (await micVivant() === false){ mainsLibres = false; break }
     if (!mainsLibres) break;
     await bip(lire ? 880 : 1100, lire ? 120 : 70);
