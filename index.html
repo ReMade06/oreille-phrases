@@ -166,14 +166,16 @@ let analyseur = null, finAuto = null;
 async function ouvrirMicro(){
   if (!navigator.mediaDevices || !window.MediaRecorder){ $('etat').textContent = 'Ce navigateur ne peut pas enregistrer. Ouvre la page dans Safari.'; return false }
   try {
-    session('play-and-record');
-    if (!(flux && flux.active)){
+    const t = flux && flux.getAudioTracks()[0];
+    if (!(t && t.readyState === 'live' && !t.muted)){
+      fermerMicro();
       const voulu = T.lire('micro', null);
       const c = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
       try { flux = await navigator.mediaDevices.getUserMedia({ audio: voulu ? { ...c, deviceId: { exact: voulu } } : c }) }
       catch (e) { if (!voulu) throw e; flux = await navigator.mediaDevices.getUserMedia({ audio: c }) }   // micro choisi absent (pas d'écouteurs) : celui par défaut
       analyseur = null; nomMicro();
     }
+    session('play-and-record');
   } catch (e) { $('etat').textContent = 'Micro refusé. Réglages > Safari > Micro > Autoriser, puis recharge la page.'; return false }
   try {
     ctxAudio = ctxAudio || new (window.AudioContext || window.webkitAudioContext)();
@@ -185,6 +187,7 @@ async function ouvrirMicro(){
 const buf = new Float32Array(1024);
 function niveau(){ if (!analyseur) return 0; analyseur.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; return Math.sqrt(s / buf.length) }
 
+const sauteMicro = () => { const p = flux && flux.getAudioTracks()[0]; return !p || p.muted || p.readyState !== 'live' };
 /* enregistre ; en mode auto, s'arrête seul après ~1,5 s de silence qui suit la parole */
 function enregistrer(auto, attente = 10000){
   return new Promise(fin => {
@@ -192,17 +195,18 @@ function enregistrer(auto, attente = 10000){
     const f = format();
     enreg = new MediaRecorder(flux, f ? { mimeType: f } : undefined);
     enreg.ondataavailable = e => e.data.size && morceaux.push(e.data);
-    let parle = false, fond = 0.004, calme = 0, n = 0, dernierT = performance.now();
+    let parle = false, coupe = false, fond = 0.004, calme = 0, n = 0, dernierT = performance.now();
     enreg.onstop = () => {
-      clearInterval(minuteur); finAuto = null;
+      clearInterval(minuteur); finAuto = null; coupe = coupe || sauteMicro();
       const type = enreg.mimeType || f || 'audio/mp4';
-      fin({ blob: new Blob(morceaux, { type }), type, duree: (Date.now() - debut) / 1000, parle });
+      fin({ blob: new Blob(morceaux, { type }), type, duree: (Date.now() - debut) / 1000, parle, coupe });
     };
     enreg.start(250); debut = Date.now();
     $('etat').className = 'etat rouge'; $('niveau').hidden = false;
     minuteur = setInterval(() => $('etat').textContent = '● Je t\'écoute… ' + Math.floor((Date.now() - debut) / 1000) + ' s', 200);
     const tour = () => {
       if (!enreg || enreg.state === 'inactive') return;
+      if (sauteMicro()){ coupe = true; return arreter() }   // le micro a sauté en pleine phrase
       const t = performance.now(), dt = t - dernierT; dernierT = t;
       const r = niveau(); n++;
       $('barre').style.width = Math.min(100, r * 400) + '%';
@@ -257,6 +261,7 @@ let mainsLibres = false, reco = null, recoTexte = '', recoOk = !!(window.SpeechR
    et on ferme le micro pendant que l'appli parle. */
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let debloque = false;
+if (IOS) recoOk = false;
 function amorcer(){
   try { ctxAudio = ctxAudio || new (window.AudioContext || window.webkitAudioContext)(); ctxAudio.resume() } catch {}
   if (debloque || !window.speechSynthesis) return;
@@ -278,9 +283,12 @@ function nomMicro(){
 /* micro réveillé ? L'iPhone rend ~2 s de silence après chaque ouverture (vu dans les enregistrements du 14 et
    du 15/12) : on attend qu'il rende du son AVANT le bip, sinon le début de ta phrase tombe dans un micro sourd. */
 async function micVivant(ms = 4000){
-  const deja = flux && flux.active;          // écouteurs : resté ouvert, déjà réveillé
+  const deja = flux && flux.active;
   if (!await ouvrirMicro()) return false;
-  if (deja) return true;
+  if (deja){                                  // ouvert depuis la question d'avant : il doit déjà rendre du son
+    for (let i = 0; i < 20; i++){ if (niveau() > 0.0005) return true; await dodo(50) }
+    fermerMicro(); if (!await ouvrirMicro()) return false;   // muet (l'iPhone l'a coupé) : on le rouvre
+  }
   const t0 = Date.now(); let suite = 0;
   if (niveau() <= 0.0005) $('etat').textContent = 'J\'allume le micro…';
   while (Date.now() - t0 < ms){ suite = niveau() > 0.0005 ? suite + 1 : 0; if (suite >= 3) return true; await dodo(50) }
@@ -303,7 +311,6 @@ try { navigator.mediaDevices.addEventListener('devicechange', () => { if (flux) 
    avec écouteurs on le garde ouvert (chaque bascule Bluetooth mange le début de la phrase).
    Si la voix ne démarre pas, 2e essai, puis gros texte + double bip. */
 async function dire(texte){
-  if (IOS && flux && !ecouteurs){ arreterReco(); fermerMicro(); session('playback'); await dodo(150) }
   let ok = await direBrut(texte);
   if (!ok){ try { speechSynthesis.cancel() } catch {} await dodo(250); ok = await direBrut(texte) }
   if (!ok){ alerteVisuelle(); await bip(988, 110); await bip(988, 110); await dodo(Math.min(4000, 1200 + texte.length * 45)) }
@@ -431,12 +438,14 @@ async function enchainer(){
     await dodo(100);
   }
   await couperMots();
+  if (suiteAnnulee || stop){ fermerMicro(); session('playback') }
   if (suiteAnnulee){ arreterReco(); return }
   if (stop){ arreterReco(); etat.textContent = 'Arrêté. Une autre série quand tu veux.'; await dire('D\'accord, j\'arrête.'); return }
   if (blocFini){ const m = data.mondes.find(m => avancement(m.id) < 100); if (!m){ etat.textContent = 'Tous les blocs sont finis. Merci !'; return dire('Tous les blocs sont finis. Merci !') } theme = m.id; T.ecrire('theme', theme) }
   nouvelleSerie(n);
 }
 function ecranPause(){
+  fermerMicro(); session('playback');
   $('niveau').hidden = true; $('etat').className = 'etat';
   $('etat').textContent = 'Pause. ' + faites() + ' phrases dans cette série.';
   boutons([['Reprendre la série', lancerMainsLibres, 'gros'], ['Arrêter la série', () => serie ? ecranFin() : ecranPret()]]);
@@ -448,9 +457,9 @@ async function lancerMainsLibres(){
   try { navigator.wakeLock && (await navigator.wakeLock.request('screen')) } catch {}
   boutons([['Pause', pauseMainsLibres, 'gros stop']]);
   await dodo(1200);                                   // le Bluetooth et le haut-parleur basculent : on attend avant de parler
-  if (!T.lire('aideDite3', false)){ await dire('Je lis une phrase, tu la répètes après le bip. Mots utiles : refaire, suivante, attends, pause.'); T.ecrire('aideDite3', true) }
+  if (!T.lire('aideDite4', false)){ await dire('Je lis une phrase, tu la répètes après le bip. ' + (recoOk ? 'Mots utiles : refaire, suivante, attends, pause.' : 'Pour arrêter, touche Pause.')); T.ecrire('aideDite4', true) }
   else await dire(serie ? 'Série de ' + serie.length + '.' : 'C\'est parti.');   // si le début du son se perd, c'est cette annonce qui saute, pas la phrase
-  let vides = 0, lire = true, fin = false, attendre = false, precedent = null;
+  let vides = 0, sauts = 0, lire = true, fin = false, attendre = false, precedent = null;
   while (mainsLibres){
     $('niveau').hidden = true; $('etat').className = 'etat';
     if (lire){ $('etat').textContent = 'Je lis la phrase…'; await dire(courante.texte); if (!mainsLibres) break }
@@ -462,6 +471,11 @@ async function lancerMainsLibres(){
     const texte = await couperMots();
     if (!mainsLibres) break;
     const o = ordre(texte);
+    if (dernier.coupe){                       // le micro a sauté : phrase redemandée, pas perdue
+      if (++sauts > 3){ await dire('Le micro saute sans arrêt. Je me mets en pause.'); break }
+      await dire('Le micro a sauté, on refait.'); lire = true; continue;
+    }
+    sauts = 0;
     if (o === 'pause'){ await dire('Pause.'); break }
     if (o === 'refaire' && !variantes && precedent && serie){    // « refaire » dit juste après : on revient sur la phrase d'avant
       try { await retirer(precedent.id); seance--; serie[precedent.rang].n = 0; serie[precedent.rang].etat = ''; await recompter() } catch {}
