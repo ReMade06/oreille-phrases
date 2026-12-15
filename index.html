@@ -280,11 +280,7 @@ function nomMicro(){ const t = flux && flux.getAudioTracks()[0]; return microNom
 async function micVivant(ms = 4000){
   const deja = !sauteMicro();
   if (!await ouvrirMicro()) return false;
-  if (deja){                                  // ouvert depuis la question d'avant : il doit déjà rendre du son
-    for (let i = 0; i < 20; i++){ if (niveau() > 0.0005) return true; await dodo(50) }
-    if (!IOS) return true;                    // PC : une pièce très calme n'est pas un micro coupé
-    fermerMicro(); if (!await ouvrirMicro()) return false;   // muet (l'iPhone l'a coupé) : on le rouvre
-  }
+  if (deja) return true;                      // resté ouvert depuis la question d'avant : on écoute tout de suite (Thomas, 15/12 : « ça met une éternité »)
   const t0 = Date.now(); let suite = 0;
   if (niveau() <= 0.0005) $('etat').textContent = 'J\'allume le micro…';
   while (Date.now() - t0 < ms){ suite = niveau() > 0.0005 ? suite + 1 : 0; if (suite >= 3) return true; await dodo(50) }
@@ -423,10 +419,10 @@ async function enchainer(){
     etat.className = 'etat'; etat.textContent = 'Série suivante dans ' + reste + ' s… (dis « stop »)';
     const r = niveau(), t = Date.now();
     if (t - t0 < 400) fond = Math.max(fond, Math.min(r, 0.03));
-    else if (!recoOk && r > Math.max(fond * 2.5, 0.02)) parleMs += t - dernierT;   // sans reconnaissance : parler = stop
+    else if (!recoOk && r > Math.max(fond * 2.5, 0.01)) parleMs += t - dernierT;   // sans reconnaissance : parler = stop
     dernierT = t;
-    if (/stop|arret|pause|termine/.test((recoTexte || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) || parleMs > 500){ stop = true; break }
-    await dodo(100);
+    if (/stop|arret|pause|termine/.test((recoTexte || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) || parleMs > 250){ stop = true; break }
+    await dodo(50);
   }
   await couperMots();
   if (moi === lancements && (suiteAnnulee || stop) || blocFini && !data.mondes.some(m => avancement(m.id) < 100)){ fermerMicro(); session('playback') }
@@ -454,7 +450,7 @@ async function lancerMainsLibres(){
   let vides = 0, sauts = 0, lire = true, fin = false, attendre = false, precedent = null;
   while (mainsLibres){
     $('niveau').hidden = true; $('etat').className = 'etat';
-    if (lire){ $('etat').textContent = 'Je lis la phrase…'; await dire(courante.texte); if (!mainsLibres) break; await dodo(400) }   // la fin de la question n'est pas mangée par le bip
+    if (lire){ $('etat').textContent = 'Je lis la phrase…'; await dire(courante.texte); if (!mainsLibres) break; await dodo(200) }   // la fin de la question n'est pas mangée par le bip
     if (await micVivant() === false){ mainsLibres = false; break }
     if (!mainsLibres) break;
     await bip(lire ? 880 : 1100, lire ? 120 : 70);
