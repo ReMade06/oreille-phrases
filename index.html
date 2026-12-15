@@ -256,9 +256,9 @@ async function garder(){
 
 /* ---------- mains libres ---------- */
 let mainsLibres = false, reco = null, recoTexte = '', recoOk = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-/* iPhone : la voix et les bips ne marchent qu'après un premier essai fait pendant un appui,
-   et le micro ouvert envoie le son dans l'écouteur du téléphone (très bas). On débloque au premier appui
-   et on ferme le micro pendant que l'appli parle. */
+/* iPhone : la voix et les bips ne marchent qu'après un premier essai fait pendant un appui : on débloque au premier appui.
+   Le micro reste ouvert toute la série (le rouvrir coûte ~2 s de micro sourd), et pas de reconnaissance de Safari :
+   chaque démarrage vole le micro ouvert (vu le 15/12 : silence total après la 1re phrase). */
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let debloque = false;
 if (IOS) recoOk = false;
@@ -272,21 +272,16 @@ document.addEventListener('touchend', amorcer, true);
 const session = t => { try { if (navigator.audioSession) navigator.audioSession.type = t } catch {} };
 function fermerMicro(){ if (flux){ flux.getTracks().forEach(t => t.stop()); flux = null; analyseur = null } }
 let parole = null;
-/* écouteurs branchés ? (le nom du micro le dit, une fois le micro autorisé) */
-let ecouteurs = false, microNom = '';
-function nomMicro(){
-  const t = flux && flux.getAudioTracks()[0]; microNom = (t && t.label) || '';
-  // seul le micro de l'iPhone oblige à couper pendant la lecture (sinon le son part dans l'écouteur d'appel)
-  ecouteurs = !!microNom && !/iphone|ipad|intégr|integr|built-in|internal|micro de l/i.test(microNom);
-  return microNom;
-}
+let microNom = '';
+function nomMicro(){ const t = flux && flux.getAudioTracks()[0]; return microNom = (t && t.label) || '' }
 /* micro réveillé ? L'iPhone rend ~2 s de silence après chaque ouverture (vu dans les enregistrements du 14 et
    du 15/12) : on attend qu'il rende du son AVANT le bip, sinon le début de ta phrase tombe dans un micro sourd. */
 async function micVivant(ms = 4000){
-  const deja = flux && flux.active;
+  const deja = !sauteMicro();
   if (!await ouvrirMicro()) return false;
   if (deja){                                  // ouvert depuis la question d'avant : il doit déjà rendre du son
     for (let i = 0; i < 20; i++){ if (niveau() > 0.0005) return true; await dodo(50) }
+    if (!IOS) return true;                    // PC : une pièce très calme n'est pas un micro coupé
     fermerMicro(); if (!await ouvrirMicro()) return false;   // muet (l'iPhone l'a coupé) : on le rouvre
   }
   const t0 = Date.now(); let suite = 0;
@@ -301,15 +296,8 @@ async function microPret(){
   $('etat').textContent = v ? 'Micro prêt ✓ ' + (microNom ? '(' + microNom + ')' : '') : 'Le micro ne donne aucun son. Essaie « Mes phrases », puis « Changer de micro ».';
   return true;            // muet : on continue quand même, l'arrêt au silence gèrera
 }
-async function detecterEcouteurs(){
-  try { const l = await navigator.mediaDevices.enumerateDevices();
-    ecouteurs = l.some(d => d.kind === 'audioinput' && /airpods|bluetooth|casque|headset|ecouteur|écouteur|buds|beats|bose|sony|jabra|earpods|kopfh/i.test(d.label)) } catch {}
-  return ecouteurs;
-}
 try { navigator.mediaDevices.addEventListener('devicechange', () => { if (flux) nomMicro() }) } catch {}
-/* lire une phrase : sans écouteurs on coupe le micro (sinon le son part dans l'écouteur d'appel) ;
-   avec écouteurs on le garde ouvert (chaque bascule Bluetooth mange le début de la phrase).
-   Si la voix ne démarre pas, 2e essai, puis gros texte + double bip. */
+/* lire une phrase. Si la voix ne démarre pas, 2e essai, puis gros texte + double bip. */
 async function dire(texte){
   let ok = await direBrut(texte);
   if (!ok){ try { speechSynthesis.cancel() } catch {} await dodo(250); ok = await direBrut(texte) }
@@ -422,7 +410,7 @@ async function enchainer(){
   suiteAnnulee = false;
   document.querySelectorAll('#boutons button').forEach(b => b.addEventListener('click', () => suiteAnnulee = true, { once: true }));
   await dire('Série finie. ' + faites() + ' phrases. ' + (blocFini ? 'Le bloc est fini, je passe au bloc suivant' : 'Série suivante') + ' dans 10 secondes. Dis stop pour arrêter.');
-  if (suiteAnnulee) return;
+  if (suiteAnnulee){ fermerMicro(); session('playback'); return }
   if (await micVivant() === false) return;
   ecouterMots();
   let fond = 0; const t0 = Date.now(), etat = $('etat'); let stop = false, parleMs = 0, dernierT = t0;
@@ -438,7 +426,7 @@ async function enchainer(){
     await dodo(100);
   }
   await couperMots();
-  if (suiteAnnulee || stop){ fermerMicro(); session('playback') }
+  if (suiteAnnulee || stop || blocFini && !data.mondes.some(m => avancement(m.id) < 100)){ fermerMicro(); session('playback') }
   if (suiteAnnulee){ arreterReco(); return }
   if (stop){ arreterReco(); etat.textContent = 'Arrêté. Une autre série quand tu veux.'; await dire('D\'accord, j\'arrête.'); return }
   if (blocFini){ const m = data.mondes.find(m => avancement(m.id) < 100); if (!m){ etat.textContent = 'Tous les blocs sont finis. Merci !'; return dire('Tous les blocs sont finis. Merci !') } theme = m.id; T.ecrire('theme', theme) }
