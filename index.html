@@ -278,14 +278,17 @@ function nomMicro(){
 /* micro réveillé ? L'iPhone rend ~2 s de silence après chaque ouverture (vu dans les enregistrements du 14 et
    du 15/12) : on attend qu'il rende du son AVANT le bip, sinon le début de ta phrase tombe dans un micro sourd. */
 async function micVivant(ms = 4000){
+  const deja = flux && flux.active;          // écouteurs : resté ouvert, déjà réveillé
   if (!await ouvrirMicro()) return false;
+  if (deja) return true;
   const t0 = Date.now(); let suite = 0;
   if (niveau() <= 0.0005) $('etat').textContent = 'J\'allume le micro…';
   while (Date.now() - t0 < ms){ suite = niveau() > 0.0005 ? suite + 1 : 0; if (suite >= 3) return true; await dodo(50) }
   return null;            // ouvert mais muet
 }
 async function microPret(){
-  const v = await micVivant(5000);
+  let v = await micVivant(5000);
+  if (v === null){ fermerMicro(); await dodo(400); v = await micVivant(5000) }   // muet au 1er essai (2 appareils Bluetooth)
   if (v === false) return false;
   $('etat').textContent = v ? 'Micro prêt ✓ ' + (microNom ? '(' + microNom + ')' : '') : 'Le micro ne donne aucun son. Essaie « Mes phrases », puis « Changer de micro ».';
   return true;            // muet : on continue quand même, l'arrêt au silence gèrera
@@ -335,11 +338,11 @@ function demarrerReco(){
   if (!recoOk || reco) return;
   try {
     const R = window.SpeechRecognition || window.webkitSpeechRecognition;
-    reco = new R(); reco.lang = 'fr-FR'; reco.continuous = true; reco.interimResults = true;
+    const r = reco = new R(); reco.lang = 'fr-FR'; reco.continuous = true; reco.interimResults = true;
     const decalage = recoResultats.length;
     reco.onresult = e => { for (let i = 0; i < e.results.length; i++) recoResultats[decalage + i] = e.results[i][0].transcript };
     reco.onerror = e => { if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'language-not-supported'].includes(e.error)) recoOk = false };
-    reco.onend = () => { reco = null; if (recoVoulue && recoOk) setTimeout(demarrerReco, 300) };
+    reco.onend = () => { if (reco !== r) return; reco = null; if (recoVoulue && recoOk) setTimeout(demarrerReco, 300) };
     reco.start();
   } catch { recoOk = false; reco = null }
 }
