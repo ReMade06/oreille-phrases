@@ -1,0 +1,389 @@
+{
+  "version": 3,
+  "mode": "lecture",
+  "note": "Une ligne = une phrase exacte que Thomas répète. Phrases courtes (3 à 10 mots), sans chiffres difficiles. Ajouter des lignes pour enrichir.",
+  "mondes": [
+    {
+      "id": "bateaux",
+      "nom": "Bateaux",
+      "consignes": [
+        {
+          "geste": "colle",
+          "texte": "Pose Azur là où je viens de coller."
+        },
+        {
+          "geste": "colle",
+          "texte": "Mets le bateau Azur à cette position."
+        },
+        {
+          "geste": "colle",
+          "texte": "Colle la position d'Azur."
+        },
+        {
+          "geste": "colle",
+          "texte": "Azur est ici, enregistre-le."
+        },
+        {
+          "geste": "trajet",
+          "texte": "Azur part de Cannes pour Antibes demain."
+        },
+        {
+          "geste": "trajet",
+          "texte": "Lady Mary va à Calvi ce week-end."
+        },
+        {
+          "geste": "trajet",
+          "texte": "Azur arrive à Monaco samedi soir."
+        },
+        {
+          "geste": "trajet",
+          "texte": "Lady Mary part de Nice demain matin."
+        },
+        {
+          "geste": "ajoute",
+          "texte": "Ajoute le bateau Blue Moon."
+        },
+        {
+          "geste": "ajoute",
+          "texte": "Suis aussi le bateau Lady Mary."
+        },
+        {
+          "geste": "ajoute",
+          "texte": "Nouveau bateau à suivre : Azur."
+        },
+        {
+          "geste": "annule",
+          "texte": "Annule le trajet d'Azur."
+        },
+        {
+          "geste": "annule",
+          "texte": "Laisse tomber le voyage de Lady Mary."
+        },
+        {
+          "geste": "annule",
+          "texte": "Efface la route de Blue Moon."
+        },
+        {
+          "geste": "ou",
+          "texte": "Il est où, Azur ?"
+        },
+        {
+          "geste": "ou",
+          "texte": "Où est Lady Mary en ce moment ?"
+        },
+        {
+          "geste": "ou",
+          "texte": "Montre-moi Blue Moon."
+        },
+        {
+          "geste": "ouvre",
+          "texte": "Ouvre la carte des bateaux."
+        },
+        {
+          "geste": "ouvre",
+          "texte": "Montre-moi les bateaux."
+        },
+        {
+          "geste": "ouvre",
+          "texte": "Affiche la carte."
+        }
+      ]
+    },
+    {
+      "id": "fusion",
+      "nom": "Fusion",
+      "consignes": [
+        {
+          "geste": "ouvre",
+          "texte": "Ouvre le taquet dans Fusion."
+        },
+        {
+          "geste": "ouvre",
+          "texte": "Lance Fusion sur la flasque."
+        },
+        {
+          "geste": "ouvre",
+          "texte": "Ouvre-moi la pièce du client."
+        },
+        {
+          "geste": "nomenclature",
+          "texte": "Qu'est-ce qu'il y a dans la flasque ?"
+        },
+        {
+          "geste": "nomenclature",
+          "texte": "Donne-moi la nomenclature du taquet."
+        },
+        {
+          "geste": "nomenclature",
+          "texte": "Liste les pièces de la flasque."
+        },
+        {
+          "geste": "prix",
+          "texte": "Change le prix de la vis."
+        },
+        {
+          "geste": "prix",
+          "texte": "La vis passe à douze centimes."
+        },
+        {
+          "geste": "prix",
+          "texte": "Mets à jour le prix du taquet."
+        },
+        {
+          "geste": "fournisseur",
+          "texte": "Prends Émile Maurin pour la flasque."
+        },
+        {
+          "geste": "fournisseur",
+          "texte": "Change le fournisseur de la vis."
+        },
+        {
+          "geste": "fournisseur",
+          "texte": "Commande ça chez Émile Maurin."
+        },
+        {
+          "geste": "matiere",
+          "texte": "Quel brut pour la flasque ?"
+        },
+        {
+          "geste": "matiere",
+          "texte": "Il me faut combien de matière ?"
+        },
+        {
+          "geste": "matiere",
+          "texte": "Qu'est-ce que je commande en inox ?"
+        },
+        {
+          "geste": "export",
+          "texte": "Sors le STEP de la flasque."
+        },
+        {
+          "geste": "export",
+          "texte": "Fais le plan du taquet."
+        },
+        {
+          "geste": "export",
+          "texte": "Exporte la pièce pour le client."
+        }
+      ]
+    },
+    {
+      "id": "boite",
+      "nom": "Boîte d'entrée",
+      "consignes": [
+        {
+          "geste": "note",
+          "texte": "Note : faire un gabarit pour les flasques."
+        },
+        {
+          "geste": "note",
+          "texte": "Note une idée."
+        },
+        {
+          "geste": "note",
+          "texte": "Retiens ça pour plus tard."
+        },
+        {
+          "geste": "rappel",
+          "texte": "Rappelle-moi d'appeler Émile Maurin demain."
+        },
+        {
+          "geste": "rappel",
+          "texte": "Rappelle-moi le devis à neuf heures."
+        },
+        {
+          "geste": "rappel",
+          "texte": "Fais-moi penser à la facture lundi."
+        },
+        {
+          "geste": "tache",
+          "texte": "Ajoute une tâche : le devis Metalworks."
+        },
+        {
+          "geste": "tache",
+          "texte": "Mets ça dans mes tâches."
+        },
+        {
+          "geste": "tache",
+          "texte": "À faire : rappeler Yannick."
+        },
+        {
+          "geste": "lis",
+          "texte": "Quoi de neuf dans la boîte ?"
+        },
+        {
+          "geste": "lis",
+          "texte": "Lis-moi les nouveautés."
+        },
+        {
+          "geste": "lis",
+          "texte": "J'ai reçu quoi aujourd'hui ?"
+        },
+        {
+          "geste": "range",
+          "texte": "Range ça dans le dossier compta."
+        },
+        {
+          "geste": "range",
+          "texte": "Classe cette facture."
+        },
+        {
+          "geste": "range",
+          "texte": "Mets ce fichier dans l'affaire YAMA."
+        }
+      ]
+    },
+    {
+      "id": "atelier",
+      "nom": "Atelier",
+      "consignes": [
+        {
+          "geste": "etat",
+          "texte": "Où en est la Hurco ?"
+        },
+        {
+          "geste": "etat",
+          "texte": "La machine tourne toujours ?"
+        },
+        {
+          "geste": "etat",
+          "texte": "Elle en est où, la Kern ?"
+        },
+        {
+          "geste": "temps",
+          "texte": "Il reste combien de temps ?"
+        },
+        {
+          "geste": "temps",
+          "texte": "Ça finit quand ?"
+        },
+        {
+          "geste": "temps",
+          "texte": "Encore longtemps sur la Hurco ?"
+        },
+        {
+          "geste": "piece",
+          "texte": "La pièce est finie."
+        },
+        {
+          "geste": "piece",
+          "texte": "C'est bon, pièce contrôlée."
+        },
+        {
+          "geste": "piece",
+          "texte": "J'ai fini la flasque."
+        },
+        {
+          "geste": "probleme",
+          "texte": "J'ai cassé un outil."
+        },
+        {
+          "geste": "probleme",
+          "texte": "Problème sur la Hurco."
+        },
+        {
+          "geste": "probleme",
+          "texte": "La fraise est morte."
+        },
+        {
+          "geste": "suivante",
+          "texte": "C'est quoi la prochaine pièce ?"
+        },
+        {
+          "geste": "suivante",
+          "texte": "Je lance quoi maintenant ?"
+        },
+        {
+          "geste": "suivante",
+          "texte": "Qu'est-ce qui reste à usiner ?"
+        },
+        {
+          "geste": "ouvre",
+          "texte": "Montre-moi l'atelier."
+        },
+        {
+          "geste": "ouvre",
+          "texte": "Ouvre la vue de l'atelier."
+        }
+      ]
+    },
+    {
+      "id": "general",
+      "nom": "Johnny en général",
+      "consignes": [
+        {
+          "geste": "journee",
+          "texte": "Résume-moi ma journée."
+        },
+        {
+          "geste": "journee",
+          "texte": "J'ai fait quoi aujourd'hui ?"
+        },
+        {
+          "geste": "journee",
+          "texte": "Fais-moi le point."
+        },
+        {
+          "geste": "file",
+          "texte": "Où en est la file de nuit ?"
+        },
+        {
+          "geste": "file",
+          "texte": "Le travail de cette nuit, ça avance ?"
+        },
+        {
+          "geste": "file",
+          "texte": "Qu'est-ce qui tourne en ce moment ?"
+        },
+        {
+          "geste": "annule",
+          "texte": "Non, annule."
+        },
+        {
+          "geste": "annule",
+          "texte": "Laisse tomber."
+        },
+        {
+          "geste": "annule",
+          "texte": "Oublie ça."
+        },
+        {
+          "geste": "annule",
+          "texte": "Reviens en arrière."
+        },
+        {
+          "geste": "confirme",
+          "texte": "Oui, vas-y."
+        },
+        {
+          "geste": "confirme",
+          "texte": "C'est bon, valide."
+        },
+        {
+          "geste": "confirme",
+          "texte": "D'accord, fais-le."
+        },
+        {
+          "geste": "confirme",
+          "texte": "Ouais, go."
+        },
+        {
+          "geste": "refuse",
+          "texte": "Non, pas ça."
+        },
+        {
+          "geste": "refuse",
+          "texte": "Non, je ne suis pas d'accord."
+        },
+        {
+          "geste": "refuse",
+          "texte": "Non, ça me plaît pas."
+        },
+        {
+          "geste": "refuse",
+          "texte": "Non merci."
+        }
+      ]
+    }
+  ]
+}
