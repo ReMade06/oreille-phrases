@@ -621,7 +621,17 @@ async function changerMicro(){
 
 /* ---------- envoi automatique vers le dépôt privé (jeton gardé sur ce téléphone seulement) ---------- */
 const DEPOT = 'ReMade06/oreille-donnees';
-const GH = () => T.lire('gh', null);
+const GH = () => T.lire('gh', null) || ghMemoire;
+/* le code est gardé deux fois sur l'appareil (localStorage + IndexedDB) : si l'un est vidé, l'autre le remet */
+const kv = (mode, f) => new Promise(ok => { try { const r = indexedDB.open('oreille-reglages', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('kv');
+  r.onsuccess = () => { try { const t = r.result.transaction('kv', mode), q = f(t.objectStore('kv')); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => ok(null) } catch { ok(null) } };
+  r.onerror = () => ok(null) } catch { ok(null) } });
+async function garderGh(v){ T.ecrire('gh', v); await kv('readwrite', s => v ? s.put(v, 'gh') : s.delete('gh')); return !v || !!GH() || !!(await kv('readonly', s => s.get('gh'))) }
+async function restaurerGh(){ if (GH()) { kv('readwrite', s => s.put(GH(), 'gh')); return } const v = await kv('readonly', s => s.get('gh')); if (v && v.token) T.ecrire('gh', v); if (!GH() && v && v.token) ghMemoire = v }
+let ghMemoire = null;
+const ou = () => navigator.standalone ? 'l\'icône de l\'écran d\'accueil' : 'Safari';
+const autreAppli = () => /iPhone|iPad/.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent) && !navigator.standalone;
 const ghApi = (chemin, o = {}) => fetch('https://api.github.com/repos/' + DEPOT + chemin, { ...o, headers: { Authorization: 'Bearer ' + GH().token, Accept: 'application/vnd.github+json', ...(o.headers || {}) } });
 function b64(buf){ const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s) }
 const deposer = (chemin, contenu, message) => ghApi('/contents/' + chemin.split('/').map(encodeURIComponent).join('/'), { method: 'PUT', body: JSON.stringify({ message, content: contenu }) });
@@ -651,9 +661,11 @@ window.addEventListener('online', envoyer);
 setInterval(envoyer, 60000);
 
 function ouvrirGh(){
-  $('jeton').value = ''; $('ghEtat').textContent = GH() ? 'Déjà branché ✓. Colle un nouveau code seulement pour le changer.' : '';
+  $('jeton').value = ''; $('ghEtat').textContent = autreAppli()
+    ? 'Attention : la page est ouverte dans une autre appli, qui oublie le code à chaque fois. Ouvre-la dans Safari.'
+    : GH() ? 'Déjà branché ✓ (gardé pour ' + ou() + '). Colle un nouveau code seulement pour le changer.' : '';
   const b = [['Enregistrer et tester', testerGh, 'gros'], ['Retour', () => $('pGh').classList.remove('ouvert')]];
-  if (GH()) b.splice(1, 0, ['Débrancher', () => { T.ecrire('gh', null); $('ghEtat').textContent = 'Débranché. Le code est effacé de ce téléphone.'; recompter() }]);
+  if (GH()) b.splice(1, 0, ['Débrancher', async () => { ghMemoire = null; await garderGh(null); $('ghEtat').textContent = 'Débranché. Le code est effacé de ce téléphone.'; recompter() }]);
   $('boutonsGh').replaceChildren(...b.map(([t, f, c]) => { const x = document.createElement('button'); x.textContent = t; if (c) x.className = c; x.onclick = f; return x }));
   $('pMes').classList.remove('ouvert'); $('pGh').classList.add('ouvert');
 }
@@ -664,8 +676,9 @@ async function testerGh(){
     const r = await fetch('https://api.github.com/repos/' + DEPOT, { headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' } });
     if (!r.ok) throw new Error(r.status);
     const j = await r.json(); if (!j.permissions || !j.permissions.push) throw new Error('droit d\'écrire manquant');
-    T.ecrire('gh', { token }); $('jeton').value = '';
-    $('ghEtat').textContent = 'Branché ✓. Tes phrases partent maintenant toutes seules.';
+    const garde = await garderGh({ token }); $('jeton').value = '';
+    if (!garde){ ghMemoire = { token }; $('ghEtat').textContent = 'Branché pour cette fois, mais ce navigateur refuse de garder le code (navigation privée ?). Ouvre la page dans Safari normal.' }
+    else $('ghEtat').textContent = 'Branché ✓ et gardé sur ce téléphone, pour ' + ou() + '. Ouvre toujours l\'Oreille de la même façon.';
     recompter(); envoyer(); chargerLots();
   } catch (e) { $('ghEtat').textContent = 'Ça ne marche pas (' + e.message + '). Vérifie le dépôt oreille-donnees et « Contents : Read and write ».' }
 }
@@ -703,6 +716,7 @@ $('bMes').onclick = () => { majMes(); ouvrirMes() };
   if (!data){ $('consigne').textContent = 'Consignes introuvables.'; return }
   theme = T.lire('theme', data.mondes[0].id); integrerLots(T.lire('lots', [])); if (!bloc(theme)) theme = data.mondes[0].id;
   try { await ouvrirBase(); await recompter() } catch { $('etat').textContent = 'Stockage indisponible (navigation privée ?).' }
+  await restaurerGh(); try { await recompter() } catch {}
   choisir(); ecranPret();
   if (!format()) $('etat').textContent = 'Attention : ce navigateur ne sait pas enregistrer le son.';
   envoyer(); chargerLots();
